@@ -203,19 +203,19 @@ def test_results_include_both_snippet_and_full_description(method: str) -> None:
         )
 
     assert response.status_code == 200
-    by_id = {item["book_id"]: item for item in response.json()["results"]}
+    by_id = {hit["book_id"]: hit for hit in response.json()["results"]}
     assert set(by_id) == {1, 2}
 
-    long_item = by_id[1]
-    assert long_item["snippet"].endswith("...")
-    assert 150 <= len(long_item["snippet"]) <= 223
-    assert long_item["description"] == long_desc
-    assert "\n\n" in long_item["description"]
-    assert len(long_item["description"]) > len(long_item["snippet"])
+    long_book = by_id[1]
+    assert long_book["snippet"].endswith("...")
+    assert 150 <= len(long_book["snippet"]) <= 223
+    assert long_book["description"] == long_desc
+    assert "\n\n" in long_book["description"]
+    assert len(long_book["description"]) > len(long_book["snippet"])
 
-    short_item = by_id[2]
-    assert short_item["snippet"] == short_desc
-    assert short_item["description"] == short_desc
+    short_book = by_id[2]
+    assert short_book["snippet"] == short_desc
+    assert short_book["description"] == short_desc
 
 
 def test_full_collection_reading_aids_smoke_across_all_methods() -> None:
@@ -237,10 +237,10 @@ def test_full_collection_reading_aids_smoke_across_all_methods() -> None:
     vsm_data = vsm_resp.json()
     assert vsm_data["query_terms"] == ["wizard", "magic", "school", "fantasi"]
     assert len(vsm_data["results"]) == 5
-    for item in vsm_data["results"]:
-        assert item["snippet"]
-        assert len(item["snippet"]) <= 223
-        assert len(item["description"]) > len(item["snippet"])
+    for hit in vsm_data["results"]:
+        assert hit["snippet"]
+        assert len(hit["snippet"]) <= 223
+        assert len(hit["description"]) > len(hit["snippet"])
 
     assert bm25_resp.status_code == 200
     bm25_data = bm25_resp.json()
@@ -255,6 +255,6 @@ def test_full_collection_reading_aids_smoke_across_all_methods() -> None:
     bool_data = boolean_resp.json()
     assert bool_data["query_terms"] == ["dystopian", "totalitarian"]
     assert len(bool_data["results"]) == 5
-    for item in bool_data["results"]:
-        assert item["snippet"]
-        assert len(item["description"]) >= len(item["snippet"])
+    for hit in bool_data["results"]:
+        assert hit["snippet"]
+        assert len(hit["description"]) >= len(hit["snippet"])

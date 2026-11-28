@@ -27,26 +27,9 @@ type Rule = readonly [
   condition: ((stem: string) => boolean) | null,
 ];
 
-function isConsonant(word: string, index: number): boolean {
-  const ch = word[index];
-  if (VOWELS.has(ch)) {
-    return false;
-  }
-  if (ch === "y") {
-    let negate = false;
-    let i = index;
-    while (i > 0 && word[i] === "y") {
-      negate = !negate;
-      i -= 1;
-    }
-    return !VOWELS.has(word[i]) !== negate;
-  }
-  return true;
-}
-
-function consonantFlags(word: string): boolean[] {
+function consonantFlags(word: string, limit = word.length): boolean[] {
   const flags: boolean[] = [];
-  for (let i = 0; i < word.length; i += 1) {
+  for (let i = 0; i < limit; i += 1) {
     const ch = word[i];
     if (VOWELS.has(ch)) {
       flags.push(false);
@@ -57,6 +40,10 @@ function consonantFlags(word: string): boolean[] {
     }
   }
   return flags;
+}
+
+function isConsonant(word: string, index: number): boolean {
+  return consonantFlags(word, index + 1)[index];
 }
 
 function measure(stem: string): number {

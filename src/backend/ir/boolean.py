@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import re
 from typing import NamedTuple
 
@@ -29,8 +29,8 @@ class BooleanSearchResult:
 
     total_matches: int
     books: list[Book]
+    query_terms: list[str]
     implicit_and_used: bool = False
-    query_terms: list[str] = field(default_factory=list)
 
 
 def intersect_postings(p1: list[int], p2: list[int]) -> list[int]:
