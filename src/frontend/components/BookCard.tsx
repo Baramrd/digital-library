@@ -1,10 +1,24 @@
+"use client";
+
+import { Fragment, useState } from "react";
+
 import type { BookResult } from "@/lib/api";
+import { splitHighlightedSegments } from "@/lib/highlight";
 
 interface BookCardProps {
   book: BookResult;
+  queryTerms: readonly string[];
 }
 
-export function BookCard({ book }: BookCardProps) {
+export function BookCard({ book, queryTerms }: BookCardProps) {
+  const [isExpanded, setIsExpanded] = useState(false);
+
+  const hasMoreDescription =
+    book.description.trim() !== book.snippet.trim();
+  const displayedDescription = isExpanded ? book.description : book.snippet;
+  const descriptionId = `book-description-${book.book_id}`;
+  const segments = splitHighlightedSegments(displayedDescription, queryTerms);
+
   return (
     <li className="rounded-xl border border-zinc-200 bg-white p-5 shadow-xs">
       <article className="space-y-3">
@@ -59,9 +73,40 @@ export function BookCard({ book }: BookCardProps) {
           </ul>
         )}
 
-        <p className="text-sm leading-relaxed text-zinc-700">{book.snippet}</p>
+        <p
+          id={descriptionId}
+          className={`text-sm leading-relaxed text-zinc-700 ${
+            isExpanded ? "whitespace-pre-line" : ""
+          }`}
+        >
+          {segments.map((segment, index) =>
+            segment.highlighted ? (
+              <mark
+                key={index}
+                className="rounded-xs bg-amber-100 px-0.5 font-medium text-zinc-950"
+              >
+                {segment.text}
+              </mark>
+            ) : (
+              <Fragment key={index}>{segment.text}</Fragment>
+            ),
+          )}
+        </p>
 
-        <div className="pt-1">
+        <div className="flex flex-wrap items-center gap-4 pt-1">
+          {hasMoreDescription && (
+            <button
+              type="button"
+              aria-expanded={isExpanded}
+              aria-controls={descriptionId}
+              onClick={() => setIsExpanded((prev) => !prev)}
+              className="inline-flex items-center rounded-md border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs font-medium text-zinc-800 transition hover:bg-zinc-100"
+            >
+              {isExpanded
+                ? "Tutup deskripsi lengkap"
+                : "Lihat deskripsi lengkap"}
+            </button>
+          )}
           <a
             href={book.url}
             target="_blank"

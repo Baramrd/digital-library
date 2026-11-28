@@ -285,7 +285,11 @@ export function SearchClient() {
               ) : (
                 <ResultsListTag className="space-y-4">
                   {response.results.map((book) => (
-                    <BookCard key={book.book_id} book={book} />
+                    <BookCard
+                      key={`${response.method}-${response.k}-${response.query}-${book.book_id}`}
+                      book={book}
+                      queryTerms={response.query_terms}
+                    />
                   ))}
                 </ResultsListTag>
               )}

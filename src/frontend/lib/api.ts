@@ -11,11 +11,13 @@ export interface BookResult {
   avg_rating: number;
   num_ratings: number;
   snippet: string;
+  description: string;
   url: string;
 }
 
 export interface SearchResponse {
   query: string;
+  query_terms: string[];
   method: SearchMethod;
   k: TopK;
   total_matches: number;

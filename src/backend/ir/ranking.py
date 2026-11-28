@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ir.collection import Book, Collection
 
@@ -19,12 +19,15 @@ class RankedSearchResult:
 
     total_matches: int
     results: list[RankedBook]
+    query_terms: list[str] = field(default_factory=list)
 
 
 def rank_scored_books(
     collection: Collection,
     scores: Mapping[int, float],
     k: int,
+    *,
+    query_terms: list[str] | None = None,
 ) -> RankedSearchResult:
     """Filter positive scores, apply deterministic tie-breaking, and return Top-k hits."""
     books = collection.books_by_id
@@ -47,4 +50,8 @@ def rank_scored_books(
         RankedBook(rank=rank_idx, score=score, book=book)
         for rank_idx, (book, score) in enumerate(scored_books[:k], start=1)
     ]
-    return RankedSearchResult(total_matches=len(scored_books), results=top_results)
+    return RankedSearchResult(
+        total_matches=len(scored_books),
+        results=top_results,
+        query_terms=list(query_terms) if query_terms is not None else [],
+    )

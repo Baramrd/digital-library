@@ -33,6 +33,7 @@ class BookResultResponse(BaseModel):
     avg_rating: float
     num_ratings: int
     snippet: str
+    description: str
     url: str
 
 
@@ -40,6 +41,7 @@ class SearchResponse(BaseModel):
     """Top-level response payload for GET /api/search."""
 
     query: str
+    query_terms: list[str]
     method: str
     k: int
     total_matches: int
@@ -64,6 +66,7 @@ def _to_book_result(
         avg_rating=book.avg_rating,
         num_ratings=book.num_ratings,
         snippet=make_snippet(book.description),
+        description=book.description,
         url=book.url,
     )
 
@@ -157,6 +160,7 @@ def create_app(
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
             return SearchResponse(
                 query=q,
+                query_terms=boolean_result.query_terms,
                 method=method,
                 k=k,
                 total_matches=boolean_result.total_matches,
@@ -168,6 +172,7 @@ def create_app(
         search_result = RANKED_SEARCHERS[method](active_collection, q, k)
         return SearchResponse(
             query=q,
+            query_terms=search_result.query_terms,
             method=method,
             k=k,
             total_matches=search_result.total_matches,
