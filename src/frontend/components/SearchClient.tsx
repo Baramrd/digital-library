@@ -16,7 +16,56 @@ const METHOD_LABELS: Record<SearchMethod, string> = Object.fromEntries(
   METHOD_OPTIONS.map((option) => [option.value, option.label]),
 ) as Record<SearchMethod, string>;
 
-const TOP_K_OPTIONS: TopK[] = [5, 10];
+const TOP_K_OPTIONS: { value: TopK; label: string }[] = [
+  { value: 5, label: "Top-5" },
+  { value: 10, label: "Top-10" },
+];
+
+interface OptionGroupProps<T extends string | number> {
+  label: string;
+  ariaLabel: string;
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (nextValue: T) => void;
+}
+
+function OptionGroup<T extends string | number>({
+  label,
+  ariaLabel,
+  options,
+  value,
+  onChange,
+}: OptionGroupProps<T>) {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <span className="text-sm font-medium text-zinc-700">{label}</span>
+      <div
+        role="group"
+        aria-label={ariaLabel}
+        className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-1"
+      >
+        {options.map((option) => {
+          const active = value === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onChange(option.value)}
+              className={`rounded-md px-3 py-1 text-sm font-medium transition ${
+                active
+                  ? "bg-zinc-900 text-white"
+                  : "text-zinc-700 hover:bg-zinc-200/70"
+              }`}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 export function SearchClient() {
   const [query, setQuery] = useState("");
@@ -83,23 +132,14 @@ export function SearchClient() {
     void executeSearch(query, method, topK);
   }
 
-  function handleMethodChange(nextMethod: SearchMethod) {
-    if (nextMethod === method) {
+  function applySearchOptions(nextMethod: SearchMethod, nextK: TopK) {
+    if (nextMethod === method && nextK === topK) {
       return;
     }
     setMethod(nextMethod);
-    if (lastSearchedQuery !== null) {
-      void executeSearch(lastSearchedQuery, nextMethod, topK);
-    }
-  }
-
-  function handleTopKChange(nextK: TopK) {
-    if (nextK === topK) {
-      return;
-    }
     setTopK(nextK);
     if (lastSearchedQuery !== null) {
-      void executeSearch(lastSearchedQuery, method, nextK);
+      void executeSearch(lastSearchedQuery, nextMethod, nextK);
     }
   }
 
@@ -145,65 +185,20 @@ export function SearchClient() {
             </div>
 
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="text-sm font-medium text-zinc-700">
-                  Metode Pencarian:
-                </span>
-                <div
-                  role="group"
-                  aria-label="Pilihan metode pencarian"
-                  className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-1"
-                >
-                  {METHOD_OPTIONS.map((option) => {
-                    const active = method === option.value;
-                    return (
-                      <button
-                        key={option.value}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => handleMethodChange(option.value)}
-                        className={`rounded-md px-3 py-1 text-sm font-medium transition ${
-                          active
-                            ? "bg-zinc-900 text-white"
-                            : "text-zinc-700 hover:bg-zinc-200/70"
-                        }`}
-                      >
-                        {option.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="text-sm font-medium text-zinc-700">
-                  Jumlah Hasil:
-                </span>
-                <div
-                  role="group"
-                  aria-label="Pilihan jumlah hasil Top-k"
-                  className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-1"
-                >
-                  {TOP_K_OPTIONS.map((option) => {
-                    const active = topK === option;
-                    return (
-                      <button
-                        key={option}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => handleTopKChange(option)}
-                        className={`rounded-md px-3 py-1 text-sm font-medium transition ${
-                          active
-                            ? "bg-zinc-900 text-white"
-                            : "text-zinc-700 hover:bg-zinc-200/70"
-                        }`}
-                      >
-                        Top-{option}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              <OptionGroup
+                label="Metode Pencarian:"
+                ariaLabel="Pilihan metode pencarian"
+                options={METHOD_OPTIONS}
+                value={method}
+                onChange={(nextMethod) => applySearchOptions(nextMethod, topK)}
+              />
+              <OptionGroup
+                label="Jumlah Hasil:"
+                ariaLabel="Pilihan jumlah hasil Top-k"
+                options={TOP_K_OPTIONS}
+                value={topK}
+                onChange={(nextK) => applySearchOptions(method, nextK)}
+              />
             </div>
           </form>
         </section>
