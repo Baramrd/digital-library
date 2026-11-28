@@ -1,0 +1,31 @@
+# Python / Virtual Environment
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+
+# Jupyter
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/*
+
+# Course PDFs (kept locally, excluded from Git)
+docs/materi/
+docs/ketentuan/
+docs
+
+# Raw downloaded datasets (large/external)
+data/raw/*.csv
+data/raw/*.parquet
+data/raw/*.json
+!data/raw/.gitkeep
+data/processed/
+data/raw/
+data
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
