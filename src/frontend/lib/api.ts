@@ -23,7 +23,23 @@ export interface SearchResponse {
   total_matches: number;
   collection_size: number;
   implicit_and_used: boolean;
+  empty_after_preprocessing: boolean;
+  message: string | null;
   results: BookResult[];
+}
+
+export type SearchErrorKind = "validation" | "server" | "network";
+
+export class SearchApiError extends Error {
+  readonly kind: SearchErrorKind;
+  readonly status?: number;
+
+  constructor(message: string, kind: SearchErrorKind, status?: number) {
+    super(message);
+    this.name = "SearchApiError";
+    this.kind = kind;
+    this.status = status;
+  }
 }
 
 export const API_URL =
@@ -41,22 +57,47 @@ export async function searchBooks(
     k: String(k),
   });
 
-  const res = await fetch(`${API_URL}/api/search?${params.toString()}`, {
-    cache: "no-store",
-    signal,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/api/search?${params.toString()}`, {
+      cache: "no-store",
+      signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw err;
+    }
+    throw new SearchApiError(
+      `Tidak dapat terhubung ke layanan pencarian (${API_URL}). Pastikan server backend sedang berjalan lalu coba ulang.`,
+      "network",
+    );
+  }
 
   if (!res.ok) {
-    let detail = `Permintaan gagal (HTTP ${res.status})`;
+    let parsedDetail: string | undefined;
     try {
       const errBody = (await res.json()) as { detail?: string };
       if (typeof errBody.detail === "string" && errBody.detail.trim()) {
-        detail = errBody.detail;
+        parsedDetail = errBody.detail;
       }
     } catch {
       // Ignore non-JSON error body
     }
-    throw new Error(detail);
+
+    if (res.status >= 400 && res.status < 500) {
+      throw new SearchApiError(
+        parsedDetail ?? `Permintaan pencarian tidak valid (HTTP ${res.status}).`,
+        "validation",
+        res.status,
+      );
+    }
+
+    throw new SearchApiError(
+      parsedDetail ??
+        `Layanan pencarian sedang mengalami gangguan (HTTP ${res.status}). Silakan coba ulang.`,
+      "server",
+      res.status,
+    );
   }
 
   return (await res.json()) as SearchResponse;

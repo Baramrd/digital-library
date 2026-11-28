@@ -21,6 +21,11 @@ class RankedSearchResult:
     results: list[RankedBook]
     query_terms: list[str]
 
+    @property
+    def empty_after_preprocessing(self) -> bool:
+        """Return True when no normalized terms remain from the raw query."""
+        return not self.query_terms
+
 
 def rank_scored_books(
     collection: Collection,

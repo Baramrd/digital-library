@@ -47,7 +47,22 @@ class SearchResponse(BaseModel):
     total_matches: int
     collection_size: int
     implicit_and_used: bool = False
+    empty_after_preprocessing: bool = False
+    message: str | None = None
     results: list[BookResultResponse]
+
+
+def _empty_query_message(raw_query: str) -> str:
+    if not raw_query.strip():
+        return (
+            "Query pencarian masih kosong. Masukkan kata kunci buku dalam bahasa Inggris "
+            "atau pilih salah satu contoh query cepat."
+        )
+    return (
+        "Seluruh kata pada query terhapus setelah proses normalisasi dan penghapusan "
+        "stopword (misalnya stopword bahasa Inggris, angka murni, atau tanda baca). "
+        "Coba masukkan kata kunci buku yang lebih spesifik dalam bahasa Inggris."
+    )
 
 
 def _to_book_result(
@@ -166,6 +181,12 @@ def create_app(
                 total_matches=boolean_result.total_matches,
                 collection_size=active_collection.size,
                 implicit_and_used=boolean_result.implicit_and_used,
+                empty_after_preprocessing=boolean_result.empty_after_preprocessing,
+                message=(
+                    _empty_query_message(q)
+                    if boolean_result.empty_after_preprocessing
+                    else None
+                ),
                 results=[_to_book_result(book) for book in boolean_result.books],
             )
 
@@ -178,6 +199,12 @@ def create_app(
             total_matches=search_result.total_matches,
             collection_size=active_collection.size,
             implicit_and_used=False,
+            empty_after_preprocessing=search_result.empty_after_preprocessing,
+            message=(
+                _empty_query_message(q)
+                if search_result.empty_after_preprocessing
+                else None
+            ),
             results=[
                 _to_book_result(hit.book, rank=hit.rank, score=hit.score)
                 for hit in search_result.results

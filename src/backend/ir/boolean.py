@@ -31,6 +31,7 @@ class BooleanSearchResult:
     books: list[Book]
     query_terms: list[str]
     implicit_and_used: bool = False
+    empty_after_preprocessing: bool = False
 
 
 def intersect_postings(p1: list[int], p2: list[int]) -> list[int]:
@@ -138,11 +139,13 @@ def search_boolean(collection: Collection, query: str, k: int) -> BooleanSearchR
             books=[],
             implicit_and_used=False,
             query_terms=[],
+            empty_after_preprocessing=True,
         )
 
     pos = 0
     implicit_and_used = False
     positive_terms: list[str] = []
+    has_normalized_terms = False
 
     def peek() -> _Token | None:
         return tokens[pos] if pos < len(tokens) else None
@@ -189,6 +192,7 @@ def search_boolean(collection: Collection, query: str, k: int) -> BooleanSearchR
         return parse_primary(after_op=after_op, negated=negated)
 
     def parse_primary(after_op: str | None = None, negated: bool = False) -> list[int]:
+        nonlocal has_normalized_terms
         tok = peek()
         if tok is None:
             op_label = after_op or "query"
@@ -215,8 +219,10 @@ def search_boolean(collection: Collection, query: str, k: int) -> BooleanSearchR
             raise _syntax_error(f"operator '{tok.raw}' berada pada posisi yang tidak sah.")
         consume()
         terms = normalize_terms(tok.raw)
-        if not negated:
-            positive_terms.extend(terms)
+        if terms:
+            has_normalized_terms = True
+            if not negated:
+                positive_terms.extend(terms)
         return _term_postings(collection, terms)
 
     matched_ids = parse_or()
@@ -224,10 +230,19 @@ def search_boolean(collection: Collection, query: str, k: int) -> BooleanSearchR
         if leftover.kind == "RPAREN":
             raise _syntax_error("tanda kurung tutup ')' tidak berpasangan.")
         raise _syntax_error(f"token '{leftover.raw}' tidak terduga.")
+    if not has_normalized_terms:
+        return BooleanSearchResult(
+            total_matches=0,
+            books=[],
+            implicit_and_used=False,
+            query_terms=[],
+            empty_after_preprocessing=True,
+        )
     display_books = [collection.books_by_id[book_id] for book_id in matched_ids[:k]]
     return BooleanSearchResult(
         total_matches=len(matched_ids),
         books=display_books,
         implicit_and_used=implicit_and_used,
         query_terms=list(dict.fromkeys(positive_terms)),
+        empty_after_preprocessing=False,
     )

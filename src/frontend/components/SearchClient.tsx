@@ -4,8 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import { BookCard } from "@/components/BookCard";
-import { API_URL, searchBooks } from "@/lib/api";
-import type { SearchMethod, SearchResponse, TopK } from "@/lib/api";
+import { API_URL, SearchApiError, searchBooks } from "@/lib/api";
+import type {
+  SearchErrorKind,
+  SearchMethod,
+  SearchResponse,
+  TopK,
+} from "@/lib/api";
 
 const METHOD_OPTIONS: { value: SearchMethod; label: string }[] = [
   { value: "vsm", label: "VSM (TF-IDF + Cosine)" },
@@ -21,6 +26,28 @@ const TOP_K_OPTIONS: { value: TopK; label: string }[] = [
   { value: 5, label: "Top-5" },
   { value: 10, label: "Top-10" },
 ];
+
+const NATURAL_QUERY_PRESETS = [
+  "wizard magic school fantasy",
+  "dystopian totalitarian society surveillance",
+  "world war ii holocaust survival",
+  "personal finance wealth investing habits",
+  "detective murder mystery london",
+] as const;
+
+const BOOLEAN_QUERY_PRESETS = [
+  "(wizard OR magic) AND school AND fantasy",
+  "(dystopian OR totalitarian) AND NOT fiction",
+  "(holocaust OR nazi) AND survival AND NOT fiction",
+  "(finance OR wealth OR investing) AND money",
+  "detective AND murder AND (london OR mystery)",
+] as const;
+
+const ERROR_TITLES: Record<SearchErrorKind, string> = {
+  network: "Backend tidak dapat dijangkau",
+  server: "Gangguan pada server pencarian",
+  validation: "Query tidak valid",
+};
 
 interface OptionGroupProps<T extends string | number> {
   label: string;
@@ -74,7 +101,10 @@ export function SearchClient() {
   const [topK, setTopK] = useState<TopK>(10);
   const [response, setResponse] = useState<SearchResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{
+    kind: SearchErrorKind;
+    message: string;
+  } | null>(null);
   const [lastSearchedQuery, setLastSearchedQuery] = useState<string | null>(
     null,
   );
@@ -114,11 +144,14 @@ export function SearchClient() {
         return;
       }
       if (!controller.signal.aborted) {
-        const message =
-          err instanceof Error && err.message !== "Failed to fetch"
-            ? err.message
-            : `Tidak dapat terhubung ke layanan pencarian (${API_URL}).`;
-        setError(message);
+        if (err instanceof SearchApiError) {
+          setError({ kind: err.kind, message: err.message });
+        } else {
+          setError({
+            kind: "network",
+            message: `Tidak dapat terhubung ke layanan pencarian (${API_URL}). Pastikan server backend sedang berjalan lalu coba ulang.`,
+          });
+        }
         setResponse(null);
       }
     } finally {
@@ -133,6 +166,15 @@ export function SearchClient() {
     void executeSearch(query, method, topK);
   }
 
+  function handlePresetClick(presetQuery: string) {
+    setQuery(presetQuery);
+    void executeSearch(presetQuery, method, topK);
+  }
+
+  function handleRetry() {
+    void executeSearch(lastSearchedQuery ?? query, method, topK);
+  }
+
   function applySearchOptions(nextMethod: SearchMethod, nextK: TopK) {
     if (nextMethod === method && nextK === topK) {
       return;
@@ -144,6 +186,8 @@ export function SearchClient() {
     }
   }
 
+  const activePresets =
+    method === "boolean" ? BOOLEAN_QUERY_PRESETS : NATURAL_QUERY_PRESETS;
   const ResultsListTag = response?.method === "boolean" ? "ul" : "ol";
 
   return (
@@ -192,6 +236,38 @@ export function SearchClient() {
               </div>
             </div>
 
+            <div className="space-y-1.5">
+              <span className="block text-xs font-medium text-zinc-600">
+                {method === "boolean"
+                  ? "Contoh Boolean Query:"
+                  : "Contoh Natural Query:"}
+              </span>
+              <div
+                role="group"
+                aria-label="Contoh query cepat"
+                className="flex flex-wrap gap-2"
+              >
+                {activePresets.map((preset) => {
+                  const active = query === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      disabled={isLoading}
+                      onClick={() => handlePresetClick(preset)}
+                      className={`rounded-full border px-3 py-1 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                        active
+                          ? "border-zinc-900 bg-zinc-900 text-white"
+                          : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 hover:bg-zinc-100"
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
               <OptionGroup
                 label="Metode Pencarian:"
@@ -230,10 +306,17 @@ export function SearchClient() {
           </form>
         </section>
 
-        <section aria-live="polite" className="space-y-4">
+        <section aria-live="polite" aria-busy={isLoading} className="space-y-4">
           {isLoading && (
-            <div className="rounded-xl border border-zinc-200 bg-white p-5 text-sm text-zinc-600">
-              Mencari buku yang relevan...
+            <div
+              role="status"
+              className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-white p-5 text-sm text-zinc-600"
+            >
+              <span
+                aria-hidden="true"
+                className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-900"
+              />
+              <span>Mencari buku yang relevan...</span>
             </div>
           )}
 
@@ -242,59 +325,111 @@ export function SearchClient() {
               role="alert"
               className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
             >
-              <p className="font-semibold text-rose-900">Terjadi kesalahan</p>
-              <p className="mt-1">{error}</p>
-            </div>
-          )}
-
-          {response && !isLoading && !error && (
-            <div className="space-y-4">
-              {response.method === "boolean" && response.implicit_and_used && (
-                <div
-                  role="status"
-                  className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
-                >
-                  Kata yang berurutan tanpa operator eksplisit pada mode Boolean
-                  dievaluasi otomatis sebagai operator{" "}
-                  <code className="font-mono font-semibold">AND</code>{" "}
-                  implisit.
-                </div>
-              )}
-
-              <p className="text-sm text-zinc-700">
-                Menampilkan{" "}
-                <span className="font-semibold text-zinc-900">
-                  {response.results.length}
-                </span>{" "}
-                dari{" "}
-                <span className="font-semibold text-zinc-900">
-                  {response.total_matches.toLocaleString("id-ID")}
-                </span>{" "}
-                buku cocok menggunakan metode{" "}
-                <span className="font-semibold text-zinc-900">
-                  {METHOD_LABELS[response.method]}
-                </span>{" "}
-                (total koleksi{" "}
-                {response.collection_size.toLocaleString("id-ID")} buku).
+              <p className="font-semibold text-rose-900">
+                {ERROR_TITLES[error.kind]}
               </p>
-
-              {response.results.length === 0 ? (
-                <div className="rounded-xl border border-zinc-200 bg-white p-6 text-sm text-zinc-600">
-                  Tidak ditemukan buku yang cocok untuk pencarian tersebut.
-                </div>
-              ) : (
-                <ResultsListTag className="space-y-4">
-                  {response.results.map((book) => (
-                    <BookCard
-                      key={`${response.method}-${response.k}-${response.query}-${book.book_id}`}
-                      book={book}
-                      queryTerms={response.query_terms}
-                    />
-                  ))}
-                </ResultsListTag>
+              <p className="mt-1">{error.message}</p>
+              {(error.kind === "network" || error.kind === "server") && (
+                <button
+                  type="button"
+                  onClick={handleRetry}
+                  className="mt-3 inline-flex items-center rounded-lg border border-rose-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-rose-900 transition hover:bg-rose-100"
+                >
+                  Coba ulang
+                </button>
               )}
             </div>
           )}
+
+          {response &&
+            !isLoading &&
+            !error &&
+            response.empty_after_preprocessing && (
+              <div
+                role="status"
+                className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900"
+              >
+                <p className="font-semibold text-amber-950">
+                  {response.query.trim()
+                    ? "Query kosong setelah normalisasi"
+                    : "Query pencarian kosong"}
+                </p>
+                <p className="mt-1 leading-relaxed">
+                  {response.message ??
+                    "Tidak ada Term pencarian yang tersisa setelah normalisasi dan penghapusan stopword."}
+                </p>
+              </div>
+            )}
+
+          {response &&
+            !isLoading &&
+            !error &&
+            !response.empty_after_preprocessing && (
+              <div className="space-y-4">
+                {response.method === "boolean" &&
+                  response.implicit_and_used && (
+                    <div
+                      role="status"
+                      className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+                    >
+                      Kata yang berurutan tanpa operator eksplisit pada mode
+                      Boolean dievaluasi otomatis sebagai operator{" "}
+                      <code className="font-mono font-semibold">AND</code>{" "}
+                      implisit.
+                    </div>
+                  )}
+
+                <p className="text-sm text-zinc-700">
+                  Menampilkan{" "}
+                  <span className="font-semibold text-zinc-900">
+                    {response.results.length}
+                  </span>{" "}
+                  dari{" "}
+                  <span className="font-semibold text-zinc-900">
+                    {response.total_matches.toLocaleString("id-ID")}
+                  </span>{" "}
+                  buku cocok menggunakan metode{" "}
+                  <span className="font-semibold text-zinc-900">
+                    {METHOD_LABELS[response.method]}
+                  </span>{" "}
+                  (total koleksi{" "}
+                  {response.collection_size.toLocaleString("id-ID")} buku).
+                </p>
+
+                {response.results.length === 0 ? (
+                  <div
+                    role="status"
+                    className="rounded-xl border border-zinc-200 bg-white p-6 text-sm text-zinc-700"
+                  >
+                    <p className="font-semibold text-zinc-900">
+                      Tidak ada buku yang cocok
+                    </p>
+                    <p className="mt-1">
+                      Tidak ditemukan buku di koleksi yang cocok dengan query{" "}
+                      <span className="font-medium text-zinc-900">
+                        &ldquo;{response.query}&rdquo;
+                      </span>
+                      .
+                    </p>
+                    <p className="mt-1 text-xs text-zinc-500">
+                      Periksa ejaan kata kunci dalam bahasa Inggris, sederhanakan
+                      ekspresi pencarian, atau coba salah satu contoh query
+                      cepat.
+                    </p>
+                  </div>
+                ) : (
+                  <ResultsListTag className="space-y-4">
+                    {response.results.map((book) => (
+                      <BookCard
+                        key={`${response.method}-${response.k}-${response.query}-${book.book_id}`}
+                        book={book}
+                        queryTerms={response.query_terms}
+                      />
+                    ))}
+                  </ResultsListTag>
+                )}
+              </div>
+            )}
         </section>
       </div>
     </main>
