@@ -1,3 +1,4 @@
+export type SearchMethod = "vsm" | "bm25";
 export type TopK = 5 | 10;
 
 export interface BookResult {
@@ -15,7 +16,7 @@ export interface BookResult {
 
 export interface SearchResponse {
   query: string;
-  method: "vsm";
+  method: SearchMethod;
   k: TopK;
   total_matches: number;
   collection_size: number;
@@ -27,12 +28,13 @@ export const API_URL =
 
 export async function searchBooks(
   query: string,
+  method: SearchMethod,
   k: TopK,
   signal?: AbortSignal,
 ): Promise<SearchResponse> {
   const params = new URLSearchParams({
     q: query,
-    method: "vsm",
+    method,
     k: String(k),
   });
 

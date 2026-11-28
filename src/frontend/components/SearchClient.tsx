@@ -5,12 +5,22 @@ import type { FormEvent } from "react";
 
 import { BookCard } from "@/components/BookCard";
 import { API_URL, searchBooks } from "@/lib/api";
-import type { SearchResponse, TopK } from "@/lib/api";
+import type { SearchMethod, SearchResponse, TopK } from "@/lib/api";
+
+const METHOD_OPTIONS: { value: SearchMethod; label: string }[] = [
+  { value: "vsm", label: "VSM (TF-IDF + Cosine)" },
+  { value: "bm25", label: "BM25 (Okapi)" },
+];
+
+const METHOD_LABELS: Record<SearchMethod, string> = Object.fromEntries(
+  METHOD_OPTIONS.map((option) => [option.value, option.label]),
+) as Record<SearchMethod, string>;
 
 const TOP_K_OPTIONS: TopK[] = [5, 10];
 
 export function SearchClient() {
   const [query, setQuery] = useState("");
+  const [method, setMethod] = useState<SearchMethod>("vsm");
   const [topK, setTopK] = useState<TopK>(10);
   const [response, setResponse] = useState<SearchResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -26,7 +36,11 @@ export function SearchClient() {
     };
   }, []);
 
-  async function executeSearch(searchQuery: string, k: TopK) {
+  async function executeSearch(
+    searchQuery: string,
+    searchMethod: SearchMethod,
+    k: TopK,
+  ) {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -36,7 +50,12 @@ export function SearchClient() {
     setLastSearchedQuery(searchQuery);
 
     try {
-      const data = await searchBooks(searchQuery, k, controller.signal);
+      const data = await searchBooks(
+        searchQuery,
+        searchMethod,
+        k,
+        controller.signal,
+      );
       if (!controller.signal.aborted) {
         setResponse(data);
       }
@@ -61,13 +80,26 @@ export function SearchClient() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void executeSearch(query, topK);
+    void executeSearch(query, method, topK);
+  }
+
+  function handleMethodChange(nextMethod: SearchMethod) {
+    if (nextMethod === method) {
+      return;
+    }
+    setMethod(nextMethod);
+    if (lastSearchedQuery !== null) {
+      void executeSearch(lastSearchedQuery, nextMethod, topK);
+    }
   }
 
   function handleTopKChange(nextK: TopK) {
+    if (nextK === topK) {
+      return;
+    }
     setTopK(nextK);
     if (lastSearchedQuery !== null) {
-      void executeSearch(lastSearchedQuery, nextK);
+      void executeSearch(lastSearchedQuery, method, nextK);
     }
   }
 
@@ -79,8 +111,8 @@ export function SearchClient() {
             Pencarian Perpustakaan Digital
           </h1>
           <p className="text-sm text-zinc-600">
-            Model pencarian Vector Space Model (TF-IDF + Cosine Similarity) pada
-            koleksi buku digital.
+            Bandingkan peringkat koleksi buku digital menggunakan Vector Space
+            Model (TF-IDF + Cosine Similarity) dan Okapi BM25.
           </p>
         </header>
 
@@ -112,33 +144,65 @@ export function SearchClient() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-sm font-medium text-zinc-700">
-                Jumlah Hasil:
-              </span>
-              <div
-                role="group"
-                aria-label="Pilihan jumlah hasil Top-k"
-                className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-1"
-              >
-                {TOP_K_OPTIONS.map((option) => {
-                  const active = topK === option;
-                  return (
-                    <button
-                      key={option}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => handleTopKChange(option)}
-                      className={`rounded-md px-3 py-1 text-sm font-medium transition ${
-                        active
-                          ? "bg-zinc-900 text-white"
-                          : "text-zinc-700 hover:bg-zinc-200/70"
-                      }`}
-                    >
-                      Top-{option}
-                    </button>
-                  );
-                })}
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-sm font-medium text-zinc-700">
+                  Metode Pencarian:
+                </span>
+                <div
+                  role="group"
+                  aria-label="Pilihan metode pencarian"
+                  className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-1"
+                >
+                  {METHOD_OPTIONS.map((option) => {
+                    const active = method === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => handleMethodChange(option.value)}
+                        className={`rounded-md px-3 py-1 text-sm font-medium transition ${
+                          active
+                            ? "bg-zinc-900 text-white"
+                            : "text-zinc-700 hover:bg-zinc-200/70"
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-sm font-medium text-zinc-700">
+                  Jumlah Hasil:
+                </span>
+                <div
+                  role="group"
+                  aria-label="Pilihan jumlah hasil Top-k"
+                  className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-1"
+                >
+                  {TOP_K_OPTIONS.map((option) => {
+                    const active = topK === option;
+                    return (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => handleTopKChange(option)}
+                        className={`rounded-md px-3 py-1 text-sm font-medium transition ${
+                          active
+                            ? "bg-zinc-900 text-white"
+                            : "text-zinc-700 hover:bg-zinc-200/70"
+                        }`}
+                      >
+                        Top-{option}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </form>
@@ -171,7 +235,11 @@ export function SearchClient() {
                 <span className="font-semibold text-zinc-900">
                   {response.total_matches.toLocaleString("id-ID")}
                 </span>{" "}
-                buku cocok (total koleksi{" "}
+                buku cocok menggunakan metode{" "}
+                <span className="font-semibold text-zinc-900">
+                  {METHOD_LABELS[response.method]}
+                </span>{" "}
+                (total koleksi{" "}
                 {response.collection_size.toLocaleString("id-ID")} buku).
               </p>
 

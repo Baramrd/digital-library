@@ -1,31 +1,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from ir.collection import Book, build_collection
+from ir.collection import build_collection
 from main import create_app
-
-
-def _make_book(
-    book_id: int,
-    title: str,
-    description: str,
-    *,
-    author: str = "a",
-    genres: list[str] | None = None,
-    avg_rating: float = 4.0,
-    num_ratings: int = 100,
-    url: str | None = None,
-) -> Book:
-    return Book(
-        book_id=book_id,
-        title=title,
-        author=author,
-        genres=genres or [],
-        avg_rating=avg_rating,
-        num_ratings=num_ratings,
-        description=description,
-        url=url or f"https://www.goodreads.com/book/show/{book_id}",
-    )
+from tests.helpers import make_book as _make_book
 
 
 def test_health_endpoint_returns_ok() -> None:

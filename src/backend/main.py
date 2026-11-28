@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 import os
 from pathlib import Path
@@ -6,10 +7,17 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from ir.bm25 import search_bm25
 from ir.collection import Collection, load_collection
+from ir.ranking import RankedSearchResult
 from ir.vsm import search_vsm
 
 DEFAULT_INDEX_PATH = Path(__file__).resolve().parent / "data" / "collection_index.json.gz"
+
+RANKED_SEARCHERS: dict[str, Callable[[Collection, str, int], RankedSearchResult]] = {
+    "vsm": search_vsm,
+    "bm25": search_bm25,
+}
 
 
 class BookResultResponse(BaseModel):
@@ -108,10 +116,11 @@ def create_app(
         k: int = 10,
     ) -> SearchResponse:
         """Search books in the collection using the requested retrieval method."""
-        if method != "vsm":
+        searcher = RANKED_SEARCHERS.get(method)
+        if searcher is None:
             raise HTTPException(
                 status_code=400,
-                detail="Metode pencarian tidak didukung. Gunakan metode: vsm.",
+                detail="Metode pencarian tidak didukung. Gunakan metode: vsm atau bm25.",
             )
         if k not in (5, 10):
             raise HTTPException(
@@ -120,12 +129,12 @@ def create_app(
             )
 
         active_collection = _ensure_collection(request.app)
-        vsm_result = search_vsm(active_collection, q, k)
+        search_result = searcher(active_collection, q, k)
         return SearchResponse(
             query=q,
             method=method,
             k=k,
-            total_matches=vsm_result.total_matches,
+            total_matches=search_result.total_matches,
             collection_size=active_collection.size,
             results=[
                 BookResultResponse(
@@ -140,7 +149,7 @@ def create_app(
                     snippet=make_snippet(hit.book.description),
                     url=hit.book.url,
                 )
-                for hit in vsm_result.results
+                for hit in search_result.results
             ],
         )
 
