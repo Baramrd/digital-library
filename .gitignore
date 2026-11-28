@@ -1,28 +1,29 @@
 # Python / Virtual Environment
 .venv/
 venv/
+env/
 __pycache__/
 *.py[cod]
 *$py.class
 .Python
+.ruff_cache/
+.pytest_cache/
+
+# Environment & Secrets
+.env
+.env.*
+.streamlit/secrets.toml
 
 # Jupyter
 .ipynb_checkpoints/
 */.ipynb_checkpoints/*
 
 # Course PDFs (kept locally, excluded from Git)
-docs/materi/
-docs/ketentuan/
-docs
+docs/
 
-# Raw downloaded datasets (large/external)
-data/raw/*.csv
-data/raw/*.parquet
-data/raw/*.json
-!data/raw/.gitkeep
-data/processed/
+# Local raw/processed data folders (keeps data/goodreads_data.csv from main)
 data/raw/
-data
+data/processed/
 
 # OS / Editor
 .DS_Store
