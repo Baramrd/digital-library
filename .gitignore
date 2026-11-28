@@ -18,18 +18,17 @@ __pycache__/
 .ipynb_checkpoints/
 */.ipynb_checkpoints/*
 
-# Course PDFs (kept locally, excluded from Git)
-docs/
+# Course PDFs and local agent docs (kept locally, excluded from Git; ADRs are tracked)
+docs
 
 # Local raw/processed data folders (keeps data/goodreads_data.csv from main)
 data/raw/
 data/processed/
 
-# OS / Editor
-.DS_Store
-Thumbs.db
-.vscode/
-.idea/
-
 AGENTS.md
 Konteks
+GLOSSARY.md
+
+.scratch
+.agents/
+skills-lock.json
