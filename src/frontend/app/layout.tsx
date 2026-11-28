@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Perpustakaan Digital — Pencarian Buku",
   description:
-    "Aplikasi pencarian koleksi buku digital berbasis Vector Space Model (TF-IDF dan Cosine Similarity) serta Okapi BM25.",
+    "Aplikasi pencarian koleksi buku digital berbasis Vector Space Model (TF-IDF + Cosine Similarity), Okapi BM25, dan Boolean Retrieval.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

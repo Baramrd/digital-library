@@ -10,6 +10,7 @@ import type { SearchMethod, SearchResponse, TopK } from "@/lib/api";
 const METHOD_OPTIONS: { value: SearchMethod; label: string }[] = [
   { value: "vsm", label: "VSM (TF-IDF + Cosine)" },
   { value: "bm25", label: "BM25 (Okapi)" },
+  { value: "boolean", label: "Boolean Retrieval" },
 ];
 
 const METHOD_LABELS: Record<SearchMethod, string> = Object.fromEntries(
@@ -143,6 +144,8 @@ export function SearchClient() {
     }
   }
 
+  const ResultsListTag = response?.method === "boolean" ? "ul" : "ol";
+
   return (
     <main className="min-h-screen bg-zinc-50 px-4 py-8 text-zinc-900 sm:px-6">
       <div className="mx-auto max-w-4xl space-y-6">
@@ -151,8 +154,9 @@ export function SearchClient() {
             Pencarian Perpustakaan Digital
           </h1>
           <p className="text-sm text-zinc-600">
-            Bandingkan peringkat koleksi buku digital menggunakan Vector Space
-            Model (TF-IDF + Cosine Similarity) dan Okapi BM25.
+            Bandingkan hasil pencarian koleksi buku digital menggunakan Vector
+            Space Model (TF-IDF + Cosine Similarity), Okapi BM25, dan Boolean
+            Retrieval.
           </p>
         </header>
 
@@ -171,7 +175,11 @@ export function SearchClient() {
                   type="text"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Contoh: wizard magic school fantasy"
+                  placeholder={
+                    method === "boolean"
+                      ? "Contoh: (dystopian OR totalitarian) AND NOT fiction"
+                      : "Contoh: wizard magic school fantasy"
+                  }
                   className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none"
                 />
                 <button
@@ -200,6 +208,25 @@ export function SearchClient() {
                 onChange={(nextK) => applySearchOptions(method, nextK)}
               />
             </div>
+
+            {method === "boolean" && (
+              <p className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-700">
+                <span className="font-semibold text-slate-900">
+                  Catatan Boolean Retrieval:
+                </span>{" "}
+                Metode ini menghasilkan{" "}
+                <span className="font-medium">Binary Match</span> tanpa skor
+                kemiripan dan tanpa pemeringkatan relevansi. Hasil diurutkan
+                berdasarkan ID buku menaik, pilihan Top-5/Top-10 hanya membatasi
+                jumlah tampilan, dan operator{" "}
+                <code className="font-mono">AND</code>,{" "}
+                <code className="font-mono">OR</code>,{" "}
+                <code className="font-mono">NOT</code> bersifat tidak peka huruf
+                besar/kecil dengan urutan prioritas{" "}
+                <code className="font-mono">NOT &gt; AND &gt; OR</code> serta
+                pengelompokan <code className="font-mono">(...)</code>.
+              </p>
+            )}
           </form>
         </section>
 
@@ -215,12 +242,25 @@ export function SearchClient() {
               role="alert"
               className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
             >
-              Terjadi kesalahan: {error}
+              <p className="font-semibold text-rose-900">Terjadi kesalahan</p>
+              <p className="mt-1">{error}</p>
             </div>
           )}
 
           {response && !isLoading && !error && (
             <div className="space-y-4">
+              {response.method === "boolean" && response.implicit_and_used && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+                >
+                  Kata yang berurutan tanpa operator eksplisit pada mode Boolean
+                  dievaluasi otomatis sebagai operator{" "}
+                  <code className="font-mono font-semibold">AND</code>{" "}
+                  implisit.
+                </div>
+              )}
+
               <p className="text-sm text-zinc-700">
                 Menampilkan{" "}
                 <span className="font-semibold text-zinc-900">
@@ -243,11 +283,11 @@ export function SearchClient() {
                   Tidak ditemukan buku yang cocok untuk pencarian tersebut.
                 </div>
               ) : (
-                <ol className="space-y-4">
+                <ResultsListTag className="space-y-4">
                   {response.results.map((book) => (
                     <BookCard key={book.book_id} book={book} />
                   ))}
-                </ol>
+                </ResultsListTag>
               )}
             </div>
           )}

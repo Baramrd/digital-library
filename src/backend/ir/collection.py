@@ -82,6 +82,7 @@ class Collection:
         self.books_by_id = books_by_id
         self.index = index
         self.vsm_idf = vsm_idf if vsm_idf is not None else compute_vsm_idf(index)
+        self.universe: list[int] = sorted(books_by_id)
 
     @property
     def size(self) -> int:

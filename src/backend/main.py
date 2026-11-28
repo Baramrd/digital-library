@@ -8,7 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from ir.bm25 import search_bm25
-from ir.collection import Collection, load_collection
+from ir.boolean import BooleanQuerySyntaxError, search_boolean
+from ir.collection import Book, Collection, load_collection
 from ir.ranking import RankedSearchResult
 from ir.vsm import search_vsm
 
@@ -23,8 +24,8 @@ RANKED_SEARCHERS: dict[str, Callable[[Collection, str, int], RankedSearchResult]
 class BookResultResponse(BaseModel):
     """Serialized book entry returned by the search HTTP endpoint."""
 
-    rank: int
-    score: float
+    rank: int | None
+    score: float | None
     book_id: int
     title: str
     author: str
@@ -43,7 +44,28 @@ class SearchResponse(BaseModel):
     k: int
     total_matches: int
     collection_size: int
+    implicit_and_used: bool = False
     results: list[BookResultResponse]
+
+
+def _to_book_result(
+    book: Book,
+    *,
+    rank: int | None = None,
+    score: float | None = None,
+) -> BookResultResponse:
+    return BookResultResponse(
+        rank=rank,
+        score=score,
+        book_id=book.book_id,
+        title=book.title,
+        author=book.author,
+        genres=book.genres,
+        avg_rating=book.avg_rating,
+        num_ratings=book.num_ratings,
+        snippet=make_snippet(book.description),
+        url=book.url,
+    )
 
 
 def make_snippet(description: str, max_chars: int = 220) -> str:
@@ -116,11 +138,10 @@ def create_app(
         k: int = 10,
     ) -> SearchResponse:
         """Search books in the collection using the requested retrieval method."""
-        searcher = RANKED_SEARCHERS.get(method)
-        if searcher is None:
+        if method not in (*RANKED_SEARCHERS, "boolean"):
             raise HTTPException(
                 status_code=400,
-                detail="Metode pencarian tidak didukung. Gunakan metode: vsm atau bm25.",
+                detail="Metode pencarian tidak didukung. Gunakan metode: vsm, bm25, atau boolean.",
             )
         if k not in (5, 10):
             raise HTTPException(
@@ -129,26 +150,31 @@ def create_app(
             )
 
         active_collection = _ensure_collection(request.app)
-        search_result = searcher(active_collection, q, k)
+        if method == "boolean":
+            try:
+                boolean_result = search_boolean(active_collection, q, k)
+            except BooleanQuerySyntaxError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            return SearchResponse(
+                query=q,
+                method=method,
+                k=k,
+                total_matches=boolean_result.total_matches,
+                collection_size=active_collection.size,
+                implicit_and_used=boolean_result.implicit_and_used,
+                results=[_to_book_result(book) for book in boolean_result.books],
+            )
+
+        search_result = RANKED_SEARCHERS[method](active_collection, q, k)
         return SearchResponse(
             query=q,
             method=method,
             k=k,
             total_matches=search_result.total_matches,
             collection_size=active_collection.size,
+            implicit_and_used=False,
             results=[
-                BookResultResponse(
-                    rank=hit.rank,
-                    score=hit.score,
-                    book_id=hit.book.book_id,
-                    title=hit.book.title,
-                    author=hit.book.author,
-                    genres=hit.book.genres,
-                    avg_rating=hit.book.avg_rating,
-                    num_ratings=hit.book.num_ratings,
-                    snippet=make_snippet(hit.book.description),
-                    url=hit.book.url,
-                )
+                _to_book_result(hit.book, rank=hit.rank, score=hit.score)
                 for hit in search_result.results
             ],
         )

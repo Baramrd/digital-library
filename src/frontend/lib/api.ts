@@ -1,9 +1,9 @@
-export type SearchMethod = "vsm" | "bm25";
+export type SearchMethod = "vsm" | "bm25" | "boolean";
 export type TopK = 5 | 10;
 
 export interface BookResult {
-  rank: number;
-  score: number;
+  rank: number | null;
+  score: number | null;
   book_id: number;
   title: string;
   author: string;
@@ -20,6 +20,7 @@ export interface SearchResponse {
   k: TopK;
   total_matches: number;
   collection_size: number;
+  implicit_and_used: boolean;
   results: BookResult[];
 }
 
