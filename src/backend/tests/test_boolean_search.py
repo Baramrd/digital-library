@@ -99,6 +99,10 @@ def test_boolean_precedence_parentheses_case_insensitivity_and_double_negation()
             "/api/search",
             params={"q": "Wizard's AND sci-fi", "method": "boolean", "k": 10},
         )
+        not_binds_tighter_than_and = client.get(
+            "/api/search",
+            params={"q": "NOT fiction AND totalitarian", "method": "boolean", "k": 10},
+        )
 
     assert no_parens.status_code == 200
     assert [r["book_id"] for r in no_parens.json()["results"]] == [1, 2]
@@ -121,6 +125,10 @@ def test_boolean_precedence_parentheses_case_insensitivity_and_double_negation()
     assert normalized.status_code == 200
     assert normalized.json()["implicit_and_used"] is False
     assert [r["book_id"] for r in normalized.json()["results"]] == [4]
+
+    assert not_binds_tighter_than_and.status_code == 200
+    assert not_binds_tighter_than_and.json()["implicit_and_used"] is False
+    assert [r["book_id"] for r in not_binds_tighter_than_and.json()["results"]] == [2]
 
 
 def test_boolean_implicit_and_and_metadata_flag() -> None:

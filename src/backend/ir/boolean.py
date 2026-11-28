@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 import re
+from typing import NamedTuple
 
 from ir.collection import Book, Collection
 from ir.preprocessing import normalize_terms
@@ -11,6 +12,11 @@ BOOLEAN_SYNTAX_EXAMPLE = (
 
 _BOOLEAN_TOKEN_RE = re.compile(r"\(|\)|[A-Za-z0-9_'’`-]+")
 _OPERATORS = frozenset({"AND", "OR", "NOT"})
+
+
+class _Token(NamedTuple):
+    kind: str
+    raw: str
 
 
 class BooleanQuerySyntaxError(ValueError):
@@ -87,19 +93,28 @@ def complement_postings(universe: list[int], postings: list[int]) -> list[int]:
     return result
 
 
-def _tokenize(query: str) -> list[tuple[str, str]]:
-    tokens: list[tuple[str, str]] = []
+def _intersect_all(postings_lists: list[list[int]]) -> list[int]:
+    """Intersect non-empty sequence of posting lists, processing shortest first."""
+    ordered = sorted(postings_lists, key=len)
+    acc = ordered[0]
+    for nxt in ordered[1:]:
+        acc = intersect_postings(acc, nxt)
+    return acc
+
+
+def _tokenize(query: str) -> list[_Token]:
+    tokens: list[_Token] = []
     for raw in _BOOLEAN_TOKEN_RE.findall(query):
         if raw == "(":
-            tokens.append(("LPAREN", raw))
+            tokens.append(_Token("LPAREN", raw))
         elif raw == ")":
-            tokens.append(("RPAREN", raw))
+            tokens.append(_Token("RPAREN", raw))
         else:
             upper = raw.upper()
             if upper in _OPERATORS:
-                tokens.append((upper, raw))
+                tokens.append(_Token(upper, raw))
             else:
-                tokens.append(("TERM", raw))
+                tokens.append(_Token("TERM", raw))
     return tokens
 
 
@@ -111,11 +126,7 @@ def _term_postings(collection: Collection, raw_term: str) -> list[int]:
         collection.index.get_postings(term)[0]
         for term in dict.fromkeys(terms)
     ]
-    unique_postings.sort(key=len)
-    acc = unique_postings[0]
-    for nxt in unique_postings[1:]:
-        acc = intersect_postings(acc, nxt)
-    return acc
+    return _intersect_all(unique_postings)
 
 
 def search_boolean(collection: Collection, query: str, k: int) -> BooleanSearchResult:
@@ -127,10 +138,10 @@ def search_boolean(collection: Collection, query: str, k: int) -> BooleanSearchR
     pos = 0
     implicit_and_used = False
 
-    def peek() -> tuple[str, str] | None:
+    def peek() -> _Token | None:
         return tokens[pos] if pos < len(tokens) else None
 
-    def consume() -> tuple[str, str]:
+    def consume() -> _Token:
         nonlocal pos
         tok = tokens[pos]
         pos += 1
@@ -143,7 +154,7 @@ def search_boolean(collection: Collection, query: str, k: int) -> BooleanSearchR
 
     def parse_or() -> list[int]:
         left = parse_and()
-        while (tok := peek()) is not None and tok[0] == "OR":
+        while (tok := peek()) is not None and tok.kind == "OR":
             _, raw_op = consume()
             left = union_postings(left, parse_and(after_op=raw_op))
         return left
@@ -152,22 +163,18 @@ def search_boolean(collection: Collection, query: str, k: int) -> BooleanSearchR
         nonlocal implicit_and_used
         operands = [parse_not(after_op=after_op)]
         while (tok := peek()) is not None:
-            if tok[0] == "AND":
+            if tok.kind == "AND":
                 _, raw_op = consume()
                 operands.append(parse_not(after_op=raw_op))
-            elif tok[0] in {"TERM", "LPAREN", "NOT"}:
+            elif tok.kind in {"TERM", "LPAREN", "NOT"}:
                 implicit_and_used = True
                 operands.append(parse_not())
             else:
                 break
-        operands.sort(key=len)
-        acc = operands[0]
-        for nxt in operands[1:]:
-            acc = intersect_postings(acc, nxt)
-        return acc
+        return _intersect_all(operands)
 
     def parse_not(after_op: str | None = None) -> list[int]:
-        if (tok := peek()) is not None and tok[0] == "NOT":
+        if (tok := peek()) is not None and tok.kind == "NOT":
             _, raw_op = consume()
             return complement_postings(collection.universe, parse_not(after_op=raw_op))
         return parse_primary(after_op=after_op)
@@ -179,33 +186,32 @@ def search_boolean(collection: Collection, query: str, k: int) -> BooleanSearchR
             raise _syntax_error(
                 f"operator '{op_label}' membutuhkan kata kunci atau ekspresi setelahnya."
             )
-        kind, raw_tok = tok
-        if kind == "LPAREN":
+        if tok.kind == "LPAREN":
             consume()
-            if (next_tok := peek()) is not None and next_tok[0] == "RPAREN":
+            if (next_tok := peek()) is not None and next_tok.kind == "RPAREN":
                 raise _syntax_error("tanda kurung kosong '()' tidak diperbolehkan.")
             val = parse_or()
             closing = peek()
-            if closing is None or closing[0] != "RPAREN":
+            if closing is None or closing.kind != "RPAREN":
                 raise _syntax_error("tanda kurung buka '(' tidak memiliki penutup ')'.")
             consume()
             return val
-        if kind == "RPAREN":
+        if tok.kind == "RPAREN":
             if after_op is not None:
                 raise _syntax_error(
                     f"operator '{after_op}' tidak boleh langsung diikuti tanda kurung tutup ')'."
                 )
             raise _syntax_error("tanda kurung tutup ')' tidak berpasangan.")
-        if kind in {"AND", "OR"}:
-            raise _syntax_error(f"operator '{raw_tok}' berada pada posisi yang tidak sah.")
+        if tok.kind in {"AND", "OR"}:
+            raise _syntax_error(f"operator '{tok.raw}' berada pada posisi yang tidak sah.")
         consume()
-        return _term_postings(collection, raw_tok)
+        return _term_postings(collection, tok.raw)
 
     matched_ids = parse_or()
     if (leftover := peek()) is not None:
-        if leftover[0] == "RPAREN":
+        if leftover.kind == "RPAREN":
             raise _syntax_error("tanda kurung tutup ')' tidak berpasangan.")
-        raise _syntax_error(f"token '{leftover[1]}' tidak terduga.")
+        raise _syntax_error(f"token '{leftover.raw}' tidak terduga.")
     display_books = [collection.books_by_id[book_id] for book_id in matched_ids[:k]]
     return BooleanSearchResult(
         total_matches=len(matched_ids),
