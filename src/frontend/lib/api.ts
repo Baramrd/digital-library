@@ -30,20 +30,20 @@ export interface SearchResponse {
 
 export type SearchErrorKind = "validation" | "server" | "network";
 
+export const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+export const NETWORK_ERROR_MESSAGE = `Tidak dapat terhubung ke layanan pencarian (${API_URL}). Pastikan server backend sedang berjalan lalu coba ulang.`;
+
 export class SearchApiError extends Error {
   readonly kind: SearchErrorKind;
-  readonly status?: number;
 
-  constructor(message: string, kind: SearchErrorKind, status?: number) {
+  constructor(message: string, kind: SearchErrorKind) {
     super(message);
     this.name = "SearchApiError";
     this.kind = kind;
-    this.status = status;
   }
 }
-
-export const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export async function searchBooks(
   query: string,
@@ -67,10 +67,7 @@ export async function searchBooks(
     if (err instanceof DOMException && err.name === "AbortError") {
       throw err;
     }
-    throw new SearchApiError(
-      `Tidak dapat terhubung ke layanan pencarian (${API_URL}). Pastikan server backend sedang berjalan lalu coba ulang.`,
-      "network",
-    );
+    throw new SearchApiError(NETWORK_ERROR_MESSAGE, "network");
   }
 
   if (!res.ok) {
@@ -88,7 +85,6 @@ export async function searchBooks(
       throw new SearchApiError(
         parsedDetail ?? `Permintaan pencarian tidak valid (HTTP ${res.status}).`,
         "validation",
-        res.status,
       );
     }
 
@@ -96,7 +92,6 @@ export async function searchBooks(
       parsedDetail ??
         `Layanan pencarian sedang mengalami gangguan (HTTP ${res.status}). Silakan coba ulang.`,
       "server",
-      res.status,
     );
   }
 

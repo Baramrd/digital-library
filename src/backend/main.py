@@ -55,13 +55,39 @@ class SearchResponse(BaseModel):
 def _empty_query_message(raw_query: str) -> str:
     if not raw_query.strip():
         return (
-            "Query pencarian masih kosong. Masukkan kata kunci buku dalam bahasa Inggris "
+            "Query pencarian masih kosong. Masukkan Term pencarian dalam bahasa Inggris "
             "atau pilih salah satu contoh query cepat."
         )
     return (
-        "Seluruh kata pada query terhapus setelah proses normalisasi dan penghapusan "
+        "Seluruh isi query terhapus setelah proses normalisasi dan penghapusan "
         "stopword (misalnya stopword bahasa Inggris, angka murni, atau tanda baca). "
-        "Coba masukkan kata kunci buku yang lebih spesifik dalam bahasa Inggris."
+        "Coba masukkan Term pencarian yang lebih spesifik dalam bahasa Inggris."
+    )
+
+
+def _build_search_response(
+    *,
+    query: str,
+    query_terms: list[str],
+    method: str,
+    k: int,
+    total_matches: int,
+    collection_size: int,
+    implicit_and_used: bool,
+    empty_after_preprocessing: bool,
+    results: list[BookResultResponse],
+) -> SearchResponse:
+    return SearchResponse(
+        query=query,
+        query_terms=query_terms,
+        method=method,
+        k=k,
+        total_matches=total_matches,
+        collection_size=collection_size,
+        implicit_and_used=implicit_and_used,
+        empty_after_preprocessing=empty_after_preprocessing,
+        message=_empty_query_message(query) if empty_after_preprocessing else None,
+        results=results,
     )
 
 
@@ -173,7 +199,7 @@ def create_app(
                 boolean_result = search_boolean(active_collection, q, k)
             except BooleanQuerySyntaxError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
-            return SearchResponse(
+            return _build_search_response(
                 query=q,
                 query_terms=boolean_result.query_terms,
                 method=method,
@@ -182,16 +208,11 @@ def create_app(
                 collection_size=active_collection.size,
                 implicit_and_used=boolean_result.implicit_and_used,
                 empty_after_preprocessing=boolean_result.empty_after_preprocessing,
-                message=(
-                    _empty_query_message(q)
-                    if boolean_result.empty_after_preprocessing
-                    else None
-                ),
                 results=[_to_book_result(book) for book in boolean_result.books],
             )
 
         search_result = RANKED_SEARCHERS[method](active_collection, q, k)
-        return SearchResponse(
+        return _build_search_response(
             query=q,
             query_terms=search_result.query_terms,
             method=method,
@@ -200,11 +221,6 @@ def create_app(
             collection_size=active_collection.size,
             implicit_and_used=False,
             empty_after_preprocessing=search_result.empty_after_preprocessing,
-            message=(
-                _empty_query_message(q)
-                if search_result.empty_after_preprocessing
-                else None
-            ),
             results=[
                 _to_book_result(hit.book, rank=hit.rank, score=hit.score)
                 for hit in search_result.results

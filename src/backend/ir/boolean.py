@@ -130,17 +130,21 @@ def _term_postings(collection: Collection, terms: list[str]) -> list[int]:
     return _intersect_all(unique_postings)
 
 
+def _empty_boolean_result() -> BooleanSearchResult:
+    return BooleanSearchResult(
+        total_matches=0,
+        books=[],
+        implicit_and_used=False,
+        query_terms=[],
+        empty_after_preprocessing=True,
+    )
+
+
 def search_boolean(collection: Collection, query: str, k: int) -> BooleanSearchResult:
     """Evaluate a Boolean query using two-pointer posting merges and ascending book ID order."""
     tokens = _tokenize(query)
     if not tokens:
-        return BooleanSearchResult(
-            total_matches=0,
-            books=[],
-            implicit_and_used=False,
-            query_terms=[],
-            empty_after_preprocessing=True,
-        )
+        return _empty_boolean_result()
 
     pos = 0
     implicit_and_used = False
@@ -231,13 +235,7 @@ def search_boolean(collection: Collection, query: str, k: int) -> BooleanSearchR
             raise _syntax_error("tanda kurung tutup ')' tidak berpasangan.")
         raise _syntax_error(f"token '{leftover.raw}' tidak terduga.")
     if not has_normalized_terms:
-        return BooleanSearchResult(
-            total_matches=0,
-            books=[],
-            implicit_and_used=False,
-            query_terms=[],
-            empty_after_preprocessing=True,
-        )
+        return _empty_boolean_result()
     display_books = [collection.books_by_id[book_id] for book_id in matched_ids[:k]]
     return BooleanSearchResult(
         total_matches=len(matched_ids),
