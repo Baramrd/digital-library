@@ -59,11 +59,11 @@ def _get_allowed_origins() -> list[str]:
     return [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
 
 
-def _get_collection(request: Request) -> Collection:
-    collection = getattr(request.app.state, "collection", None)
+def _ensure_collection(fastapi_app: FastAPI) -> Collection:
+    collection = getattr(fastapi_app.state, "collection", None)
     if collection is None:
-        collection = load_collection(request.app.state.index_path)
-        request.app.state.collection = collection
+        collection = load_collection(fastapi_app.state.index_path)
+        fastapi_app.state.collection = collection
     return collection
 
 
@@ -75,8 +75,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(fastapi_app: FastAPI):
-        if getattr(fastapi_app.state, "collection", None) is None:
-            fastapi_app.state.collection = load_collection(fastapi_app.state.index_path)
+        _ensure_collection(fastapi_app)
         yield
 
     fastapi_app = FastAPI(title="Digital Library IR API", lifespan=lifespan)
@@ -120,7 +119,7 @@ def create_app(
                 detail="Pilihan jumlah hasil Top-k hanya mendukung 5 atau 10.",
             )
 
-        active_collection = _get_collection(request)
+        active_collection = _ensure_collection(request.app)
         vsm_result = search_vsm(active_collection, q, k)
         return SearchResponse(
             query=q,

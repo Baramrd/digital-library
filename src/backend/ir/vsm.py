@@ -46,26 +46,26 @@ def search_vsm(collection: Collection, query: str, k: int) -> VsmSearchResult:
             dot_products[book_id] += w_tq * (tf_d * idf_t)
 
     books = collection.books_by_id
-    scored_books: list[tuple[int, float]] = []
+    scored_books: list[tuple[Book, float]] = []
     for book_id, dot_val in dot_products.items():
-        d_norm = books[book_id].vsm_norm
-        if d_norm <= 0.0:
+        book = books[book_id]
+        if book.vsm_norm <= 0.0:
             continue
-        score = dot_val / (q_norm * d_norm)
+        score = dot_val / (q_norm * book.vsm_norm)
         if score > 0.0:
-            scored_books.append((book_id, score))
+            scored_books.append((book, score))
 
     scored_books.sort(
-        key=lambda item: (
-            -round(item[1], 8),
-            -books[item[0]].avg_rating,
-            -books[item[0]].num_ratings,
-            item[0],
+        key=lambda hit: (
+            -round(hit[1], 8),
+            -hit[0].avg_rating,
+            -hit[0].num_ratings,
+            hit[0].book_id,
         )
     )
 
     top_results = [
-        RankedBook(rank=rank_idx, score=score, book=books[book_id])
-        for rank_idx, (book_id, score) in enumerate(scored_books[:k], start=1)
+        RankedBook(rank=rank_idx, score=score, book=book)
+        for rank_idx, (book, score) in enumerate(scored_books[:k], start=1)
     ]
     return VsmSearchResult(total_matches=len(scored_books), results=top_results)

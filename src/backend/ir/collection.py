@@ -53,11 +53,6 @@ class InvertedIndex:
         """Return the number of unique normalized terms in the index."""
         return len(self.postings)
 
-    def df(self, term: str) -> int:
-        """Return document frequency for a normalized term."""
-        entry = self.postings.get(term)
-        return len(entry[0]) if entry is not None else 0
-
     def get_postings(self, term: str) -> Sequence[list[int]]:
         """Return parallel (sorted book IDs, raw TFs) lists for a normalized term."""
         entry = self.postings.get(term)
@@ -95,7 +90,7 @@ class Collection:
 
 
 def build_collection(raw_books: list[Book]) -> Collection:
-    """Index a list of Book records and precompute VSM document Euclidean norms."""
+    """Index a list of Book entries and precompute VSM document Euclidean norms."""
     ordered_books = sorted(raw_books, key=lambda book: book.book_id)
     stem_cache: dict[str, str] = {}
     grouped_ids: dict[str, list[int]] = defaultdict(list)
@@ -215,7 +210,7 @@ def save_collection(collection: Collection, output_path: Path) -> None:
                 book.doc_length,
                 book.vsm_norm,
             ]
-            for book in sorted(collection.books_by_id.values(), key=lambda item: item.book_id)
+            for book in sorted(collection.books_by_id.values(), key=lambda book: book.book_id)
         ],
         "postings": {
             term: [book_ids, tfs]

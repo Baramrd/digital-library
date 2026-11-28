@@ -91,7 +91,7 @@ export function SearchClient() {
                 htmlFor="search-query"
                 className="block text-sm font-medium text-zinc-800"
               >
-                Kata Kunci Pencarian
+                Query Pencarian
               </label>
               <div className="mt-1.5 flex flex-col gap-2.5 sm:flex-row">
                 <input
