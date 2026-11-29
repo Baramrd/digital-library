@@ -28,9 +28,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "TerasBuku — Temukan Bacaan Berikutnya",
+  title: "TerasBuku — Penelusuran Koleksi Buku",
   description:
-    "TerasBuku — katalog penemuan koleksi buku digital Goodreads berbasis Vector Space Model (TF-IDF + Cosine Similarity), Okapi BM25, dan Boolean Retrieval.",
+    "TerasBuku — penelusuran koleksi buku digital Goodreads berbasis Vector Space Model (TF-IDF + Cosine Similarity), Okapi BM25, dan Boolean Retrieval.",
 };
 
 export default function RootLayout({
