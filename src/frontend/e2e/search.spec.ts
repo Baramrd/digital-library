@@ -598,4 +598,282 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
 
     assertCleanConsole(guard);
   });
+
+  test("Slice 5: search BookDetailDrawer via cover/title/Lihat detail, nav & ArrowLeft/ArrowRight, and finalFocus onto last-viewed card", async ({
+    page,
+  }) => {
+    const guard = attachErrorGuards(page);
+    await gotoHome(page);
+
+    const searchResponsePromise = page.waitForResponse(
+      (res) =>
+        res.url().includes("/api/search") &&
+        res.request().method() === "GET" &&
+        res.status() === 200,
+    );
+    await page.getByRole("button", { name: NATURAL_PRESETS[0], exact: true }).click();
+    const searchJson = (await (await searchResponsePromise).json()) as {
+      results: Array<{
+        book_id: number;
+        rank: number;
+        score: number;
+        title: string;
+        author: string;
+        genres: string[];
+        description: string;
+        url: string;
+      }>;
+    };
+    expect(searchJson.results.length).toBe(10);
+    const [first, second, third, fourth, fifth] = searchJson.results;
+
+    const cards = page.locator("ol > li > article");
+    await expect(cards).toHaveCount(10);
+
+    // 1. Open via Cover button on card #1
+    await cards
+      .nth(0)
+      .getByRole("button", { name: `Lihat detail ${first.title}` })
+      .click();
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(async () => {
+      const box = await dialog.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.width).toBeLessThanOrEqual(520);
+      expect(Math.round(box!.x + box!.width)).toBe(1280);
+    }).toPass();
+
+    // Header: IR pill + ID #book_id + disabled Sebelumnya + enabled Berikutnya + sr-only Tutup
+    const pill = dialog.getByLabel(`Peringkat ${first.rank}`);
+    await expect(pill).toHaveText(
+      `#${first.rank} · Skor ${first.score.toFixed(4)}`,
+    );
+    await expect(pill).toHaveAttribute("title", "Similarity Score");
+    await expect(
+      dialog.getByText(`ID #${first.book_id}`, { exact: true }),
+    ).toBeVisible();
+
+    const prevBtn = dialog.getByRole("button", { name: "Sebelumnya" });
+    const nextBtn = dialog.getByRole("button", { name: "Berikutnya" });
+    await expect(prevBtn).toBeDisabled();
+    await expect(nextBtn).toBeEnabled();
+    await expect(dialog.getByRole("button", { name: "Tutup" })).toBeVisible();
+
+    // Body: lg Clothbound cover, highlighted title, all genres (not truncated), full synopsis with marks
+    await expect(dialog.locator('[data-slot="clothbound-cover"]')).toBeVisible();
+    const dialogTitle = dialog.locator("h2, [role='heading']").first();
+    await expect(dialogTitle).toContainText(first.title);
+    expect((await dialogTitle.locator("mark").allInnerTexts()).length).toBeGreaterThan(0);
+
+    expect(first.genres.length).toBeGreaterThan(3);
+    for (const genre of first.genres) {
+      await expect(
+        dialog.locator('[data-slot="badge"]', { hasText: genre }).first(),
+      ).toBeVisible();
+    }
+
+    const synopsis = dialog.locator("p.whitespace-pre-line");
+    await expect(synopsis).toContainText(first.description.slice(0, 80));
+    expect((await synopsis.locator("mark").allInnerTexts()).length).toBeGreaterThan(0);
+
+    const goodreadsCta = dialog.getByRole("link", { name: "Buka di Goodreads" });
+    await expect(goodreadsCta).toHaveAttribute("target", "_blank");
+    await expect(goodreadsCta).toHaveAttribute("href", first.url);
+
+    // 2. Navigate via Berikutnya button -> card #2
+    await nextBtn.click();
+    await expect(
+      dialog.getByText(`ID #${second.book_id}`, { exact: true }),
+    ).toBeVisible();
+    await expect(dialog.getByLabel(`Peringkat ${second.rank}`)).toHaveText(
+      `#${second.rank} · Skor ${second.score.toFixed(4)}`,
+    );
+    await expect(prevBtn).toBeEnabled();
+
+    // 3. Navigate via ArrowRight -> card #3, ignore modified ArrowLeft, then ArrowLeft -> card #2
+    await page.keyboard.press("ArrowRight");
+    await expect(
+      dialog.getByText(`ID #${third.book_id}`, { exact: true }),
+    ).toBeVisible();
+
+    await page.keyboard.press("Shift+ArrowLeft");
+    await page.keyboard.press("Control+ArrowLeft");
+    await expect(
+      dialog.getByText(`ID #${third.book_id}`, { exact: true }),
+    ).toBeVisible();
+
+    await page.keyboard.press("ArrowLeft");
+    await expect(
+      dialog.getByText(`ID #${second.book_id}`, { exact: true }),
+    ).toBeVisible();
+
+    // Escape restores focus to card #2's Lihat detail button (last-viewed card)
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(
+      cards.nth(1).getByRole("button", { name: "Lihat detail", exact: true }),
+    ).toBeFocused();
+
+    // 4. Open via Title button on card #3 and close via backdrop click
+    await cards
+      .nth(2)
+      .getByRole("button", { name: third.title, exact: true })
+      .click();
+    await expect(dialog).toBeVisible();
+    await expect(
+      dialog.getByText(`ID #${third.book_id}`, { exact: true }),
+    ).toBeVisible();
+
+    await page.mouse.click(40, 200);
+    await expect(dialog).toBeHidden();
+    await expect(
+      cards.nth(2).getByRole("button", { name: "Lihat detail", exact: true }),
+    ).toBeFocused();
+
+    // 5. Switch to Top-5, open #4 via Lihat detail, step to #5 (disables Berikutnya), ArrowLeft back to #4, Esc
+    await page.getByRole("button", { name: /Setelan pencarian aktif:/ }).click();
+    await page
+      .getByRole("dialog", { name: "Setelan pencarian" })
+      .getByRole("button", { name: "Top-5", exact: true })
+      .click();
+    await page.keyboard.press("Escape");
+    await expect(cards).toHaveCount(5);
+
+    await cards
+      .nth(3)
+      .getByRole("button", { name: "Lihat detail", exact: true })
+      .click();
+    await expect(
+      dialog.getByText(`ID #${fourth.book_id}`, { exact: true }),
+    ).toBeVisible();
+
+    await nextBtn.click();
+    await expect(
+      dialog.getByText(`ID #${fifth.book_id}`, { exact: true }),
+    ).toBeVisible();
+    await expect(nextBtn).toBeDisabled();
+
+    await page.keyboard.press("ArrowLeft");
+    await expect(
+      dialog.getByText(`ID #${fourth.book_id}`, { exact: true }),
+    ).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(
+      cards.nth(3).getByRole("button", { name: "Lihat detail", exact: true }),
+    ).toBeFocused();
+
+    assertCleanConsole(guard);
+  });
+
+  test("Slice 5: Boolean BookDetailDrawer renders Binary Match without Skor, highlights excluding NOT terms, and mobile Bottom Sheet nav", async ({
+    page,
+  }) => {
+    const guard = attachErrorGuards(page);
+    await gotoHome(page);
+
+    await page.getByRole("button", { name: /Setelan pencarian aktif:/ }).click();
+    await page
+      .getByRole("dialog", { name: "Setelan pencarian" })
+      .getByRole("button", { name: /Boolean \(Logika\)/ })
+      .click();
+    await page.keyboard.press("Escape");
+
+    const searchResponsePromise = page.waitForResponse(
+      (res) =>
+        res.url().includes("/api/search") &&
+        res.request().method() === "GET" &&
+        res.status() === 200,
+    );
+    await page.getByRole("button", { name: BOOLEAN_PRESETS[1], exact: true }).click();
+    const booleanJson = (await (await searchResponsePromise).json()) as {
+      results: Array<{ book_id: number; title: string }>;
+    };
+    const [first, second] = booleanJson.results;
+
+    const booleanCards = page.locator("ul > li > article");
+    await expect(booleanCards).toHaveCount(10);
+
+    await booleanCards
+      .nth(0)
+      .getByRole("button", { name: "Lihat detail", exact: true })
+      .click();
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("Binary Match", { exact: true })).toHaveAttribute(
+      "title",
+      "Cocok secara logika — tanpa skor & tanpa peringkat",
+    );
+    await expect(dialog.getByText(/Skor|Peringkat/)).toHaveCount(0);
+    await expect(
+      dialog.getByText(`ID #${first.book_id}`, { exact: true }),
+    ).toBeVisible();
+
+    const marks = await dialog.locator("mark").allInnerTexts();
+    expect(marks.length).toBeGreaterThan(0);
+    expect(marks.some((m) => /^fiction$/i.test(m.trim()))).toBe(false);
+
+    await page.keyboard.press("ArrowRight");
+    await expect(
+      dialog.getByText(`ID #${second.book_id}`, { exact: true }),
+    ).toBeVisible();
+
+    await dialog.getByRole("button", { name: "Tutup" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(
+      booleanCards
+        .nth(1)
+        .getByRole("button", { name: "Lihat detail", exact: true }),
+    ).toBeFocused();
+
+    // Mobile Bottom Sheet (390x844) with >=44px controls & 0 overflow
+    await page.setViewportSize({ width: 390, height: 844 });
+    await booleanCards
+      .nth(0)
+      .getByRole("button", { name: "Lihat detail", exact: true })
+      .click();
+    await expect(dialog).toBeVisible();
+
+    await expect(async () => {
+      const box = await dialog.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.width).toBe(390);
+      expect(Math.round(box!.y + box!.height)).toBe(844);
+    }).toPass();
+
+    const mobileNextBtn = dialog.getByRole("button", { name: "Berikutnya" });
+    const mobileNextBox = await mobileNextBtn.boundingBox();
+    expect(mobileNextBox).not.toBeNull();
+    expect(mobileNextBox!.height).toBeGreaterThanOrEqual(44);
+
+    const mobileCloseBtn = dialog.getByRole("button", { name: "Tutup" });
+    const mobileCloseBox = await mobileCloseBtn.boundingBox();
+    expect(mobileCloseBox).not.toBeNull();
+    expect(mobileCloseBox!.width).toBeGreaterThanOrEqual(44);
+    expect(mobileCloseBox!.height).toBeGreaterThanOrEqual(44);
+
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(hasOverflow).toBe(false);
+
+    await mobileNextBtn.click();
+    await expect(
+      dialog.getByText(`ID #${second.book_id}`, { exact: true }),
+    ).toBeVisible();
+
+    await mobileCloseBtn.click();
+    await expect(dialog).toBeHidden();
+    await expect(
+      booleanCards
+        .nth(1)
+        .getByRole("button", { name: "Lihat detail", exact: true }),
+    ).toBeFocused();
+
+    assertCleanConsole(guard);
+  });
 });

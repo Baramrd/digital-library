@@ -449,4 +449,150 @@ test.describe("TerasBuku Discovery Home E2E", () => {
 
     assertCleanConsole(guard);
   });
+
+  test("opens catalog BookDetailDrawer from Meja Rekomendasi without IR pill, nav, or marks, and restores focus on Escape", async ({
+    page,
+  }) => {
+    const guard = attachErrorGuards(page);
+    await page.goto("/", { waitUntil: "networkidle" });
+
+    const shelf = page.getByRole("region", { name: "Meja Rekomendasi" });
+    const firstCard = shelf.locator('[data-slot="recommendation-card"]').nth(0);
+    await expect(firstCard).toBeVisible();
+
+    await firstCard.click();
+
+    const dialog = page.getByRole("dialog", {
+      name: "Harry Potter and the Deathly Hallows (Harry Potter, #7)",
+    });
+    await expect(dialog).toBeVisible();
+
+    // Header: only ID #16 + Tutup (no IR pill, no prev/next navigation)
+    await expect(dialog.getByText("ID #16", { exact: true })).toBeVisible();
+    await expect(dialog.getByText(/Skor|Binary Match/)).toHaveCount(0);
+    await expect(
+      dialog.getByRole("button", { name: /Sebelumnya|Berikutnya/ }),
+    ).toHaveCount(0);
+
+    const closeButton = dialog.getByRole("button", { name: "Tutup" });
+    await expect(closeButton).toBeVisible();
+    const closeBox = await closeButton.boundingBox();
+    expect(closeBox).not.toBeNull();
+    expect(closeBox!.width).toBeGreaterThanOrEqual(44);
+    expect(closeBox!.height).toBeGreaterThanOrEqual(44);
+
+    // Body: Clothbound cover, title, author, rating, all genres, full description, NO <mark>
+    await expect(dialog.locator('[data-slot="clothbound-cover"]')).toBeVisible();
+    await expect(dialog).toContainText("J.K. Rowling");
+    await expect(dialog.getByText("4.62")).toBeVisible();
+    await expect(dialog.getByText("3.468.276 ulasan")).toBeVisible();
+    await expect(dialog.locator("mark")).toHaveCount(0);
+    await expect(
+      dialog.getByRole("heading", { name: "Sinopsis Buku" }),
+    ).toBeVisible();
+    await expect(dialog.locator("p.whitespace-pre-line")).toContainText(
+      /Harry Potter/i,
+    );
+    expect(await dialog.locator('[data-slot="badge"]').count()).toBeGreaterThan(
+      3,
+    );
+
+    // Sticky Goodreads CTA link
+    const goodreadsLink = dialog.getByRole("link", {
+      name: "Buka di Goodreads",
+    });
+    await expect(goodreadsLink).toBeVisible();
+    await expect(goodreadsLink).toHaveAttribute("target", "_blank");
+    await expect(goodreadsLink).toHaveAttribute("href", /^https:\/\//);
+
+    // Escape closes drawer and restores focus to the Meja Rekomendasi card
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(firstCard).toBeFocused();
+
+    // Open third card (#3748 Know My Name) and close via Tutup button
+    const thirdCard = shelf.locator('[data-slot="recommendation-card"]').nth(2);
+    await thirdCard.click();
+    const thirdDialog = page.getByRole("dialog", { name: "Know My Name" });
+    await expect(thirdDialog).toBeVisible();
+    await expect(thirdDialog.getByText("ID #3748", { exact: true })).toBeVisible();
+    await thirdDialog.getByRole("button", { name: "Tutup" }).click();
+    await expect(thirdDialog).toBeHidden();
+    await expect(thirdCard).toBeFocused();
+
+    assertCleanConsole(guard);
+  });
+
+  test("shows fallback genre label for genres=[] catalog book and opens as Bottom Sheet on mobile", async ({
+    page,
+  }) => {
+    const guard = attachErrorGuards(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    await page.route("**/api/catalog", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          collection_size: 9820,
+          vocab_size: 47056,
+          featured_books: [
+            {
+              book_id: 12,
+              title: "Archive Volume Without Genres",
+              author: "Anon Archivist",
+              genres: [],
+              avg_rating: 4.1,
+              num_ratings: 1200,
+              snippet: "Empty genre fallback test.",
+              description: "Line one of synopsis.\nLine two of synopsis.",
+              url: "https://www.goodreads.com/book/show/12",
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.goto("/", { waitUntil: "networkidle" });
+
+    const shelf = page.getByRole("region", { name: "Meja Rekomendasi" });
+    const card = shelf.locator('[data-slot="recommendation-card"]').first();
+    await card.click();
+
+    const dialog = page.getByRole("dialog", {
+      name: "Archive Volume Without Genres",
+    });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("ID #12", { exact: true })).toBeVisible();
+    await expect(
+      dialog.getByText("Belum memiliki label genre di katalog"),
+    ).toBeVisible();
+    await expect(dialog.locator("p.whitespace-pre-line")).toContainText(
+      "Line one of synopsis.\nLine two of synopsis.",
+    );
+
+    await expect(async () => {
+      const dialogBox = await dialog.boundingBox();
+      expect(dialogBox).not.toBeNull();
+      expect(dialogBox!.width).toBe(390);
+      expect(Math.round(dialogBox!.y + dialogBox!.height)).toBe(844);
+    }).toPass();
+
+    const closeButton = dialog.getByRole("button", { name: "Tutup" });
+    const closeBox = await closeButton.boundingBox();
+    expect(closeBox).not.toBeNull();
+    expect(closeBox!.width).toBeGreaterThanOrEqual(44);
+    expect(closeBox!.height).toBeGreaterThanOrEqual(44);
+
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(hasOverflow).toBe(false);
+
+    await closeButton.click();
+    await expect(dialog).toBeHidden();
+    await expect(card).toBeFocused();
+
+    assertCleanConsole(guard);
+  });
 });

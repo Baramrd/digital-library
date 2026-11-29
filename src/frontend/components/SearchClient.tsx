@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { AlertCircle, ArrowLeft, RefreshCw, Sparkles } from "lucide-react";
 
+import { BookDetailDrawer } from "@/components/BookDetailDrawer";
+import type { DrawerBook, DrawerSource } from "@/components/BookDetailDrawer";
 import { RecommendationShelf } from "@/components/RecommendationShelf";
 import { ResultCard } from "@/components/ResultCard";
 import { QuickTopicChips, SearchBar } from "@/components/SearchBar";
@@ -12,6 +14,8 @@ import { TerasHeader } from "@/components/TerasHeader";
 import { Button } from "@/components/ui/button";
 import { fetchCatalog, SearchApiError, searchBooks } from "@/lib/api";
 import type {
+  BookResult,
+  CatalogBook,
   CatalogResponse,
   SearchErrorKind,
   SearchMethod,
@@ -108,6 +112,27 @@ function buildLiveAnnouncement(
   return `Menampilkan ${response.results.length} teratas dari ${response.total_matches.toLocaleString("id-ID")} buku relevan.`;
 }
 
+interface SearchResultsSectionProps {
+  collectionSize: number;
+  isLoading: boolean;
+  error: SearchErrorState | null;
+  response: SearchResponse | null;
+  booleanFallbackNote: boolean;
+  onRetry: () => void;
+  onResetToDiscovery: () => void;
+  onSelectChip: (chipQuery: string) => void;
+  onFallbackToVsm: (queryText: string) => void;
+  onOpenDetail: (
+    book: BookResult,
+    index: number,
+    triggerEl: HTMLElement | null,
+  ) => void;
+  registerDetailButton: (
+    bookId: number,
+    el: HTMLButtonElement | null,
+  ) => void;
+}
+
 function SearchResultsBody({
   collectionSize,
   isLoading,
@@ -118,17 +143,9 @@ function SearchResultsBody({
   onResetToDiscovery,
   onSelectChip,
   onFallbackToVsm,
-}: {
-  collectionSize: number;
-  isLoading: boolean;
-  error: SearchErrorState | null;
-  response: SearchResponse | null;
-  booleanFallbackNote: boolean;
-  onRetry: () => void;
-  onResetToDiscovery: () => void;
-  onSelectChip: (chipQuery: string) => void;
-  onFallbackToVsm: (queryText: string) => void;
-}) {
+  onOpenDetail,
+  registerDetailButton,
+}: SearchResultsSectionProps) {
   if (isLoading) {
     return (
       <>
@@ -416,11 +433,20 @@ function SearchResultsBody({
         )
       ) : (
         <ResultsListTag className="flex flex-col gap-4">
-          {response.results.map((book) => (
+          {response.results.map((book, index) => (
             <li
               key={`${response.method}-${response.k}-${response.query}-${book.book_id}`}
             >
-              <ResultCard book={book} queryTerms={response.query_terms} />
+              <ResultCard
+                book={book}
+                queryTerms={response.query_terms}
+                onOpenDetail={(triggerEl) =>
+                  onOpenDetail(book, index, triggerEl)
+                }
+                registerDetailButton={(el) =>
+                  registerDetailButton(book.book_id, el)
+                }
+              />
             </li>
           ))}
         </ResultsListTag>
@@ -429,17 +455,7 @@ function SearchResultsBody({
   );
 }
 
-function SearchResultsSection(props: {
-  collectionSize: number;
-  isLoading: boolean;
-  error: SearchErrorState | null;
-  response: SearchResponse | null;
-  booleanFallbackNote: boolean;
-  onRetry: () => void;
-  onResetToDiscovery: () => void;
-  onSelectChip: (chipQuery: string) => void;
-  onFallbackToVsm: (queryText: string) => void;
-}) {
+function SearchResultsSection(props: SearchResultsSectionProps) {
   return (
     <section
       aria-label="Hasil pencarian buku"
@@ -470,9 +486,24 @@ export function SearchClient() {
     "loading" | "ready" | "error"
   >("loading");
   const [catalogAttempt, setCatalogAttempt] = useState(0);
+  const [drawerState, setDrawerState] = useState<{
+    open: boolean;
+    source: DrawerSource;
+    book: DrawerBook | null;
+    index: number;
+  }>({
+    open: false,
+    source: "catalog",
+    book: null,
+    index: -1,
+  });
 
   const abortRef = useRef<AbortController | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const lastOpenerRef = useRef<HTMLElement | null>(null);
+  const resultDetailButtonRefs = useRef<Map<number, HTMLButtonElement>>(
+    new Map(),
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -532,6 +563,7 @@ export function SearchClient() {
       setSearchError(null);
       setLastSearchedQuery(trimmed);
       setBooleanFallbackNote(Boolean(options?.fromBooleanFallback));
+      setDrawerState((prev) => ({ ...prev, open: false }));
       setIsLoading(true);
 
       try {
@@ -646,7 +678,79 @@ export function SearchClient() {
     setValidationError(null);
     setSearchError(null);
     setBooleanFallbackNote(false);
+    setDrawerState((prev) => ({ ...prev, open: false }));
   }, []);
+
+  const handleOpenCatalogBook = useCallback(
+    (book: CatalogBook, triggerEl: HTMLElement | null) => {
+      lastOpenerRef.current = triggerEl;
+      setDrawerState({
+        open: true,
+        source: "catalog",
+        book,
+        index: -1,
+      });
+    },
+    [],
+  );
+
+  const registerResultDetailButton = useCallback(
+    (bookId: number, el: HTMLButtonElement | null) => {
+      if (el) {
+        resultDetailButtonRefs.current.set(bookId, el);
+      } else {
+        resultDetailButtonRefs.current.delete(bookId);
+      }
+    },
+    [],
+  );
+
+  const handleOpenSearchBook = useCallback(
+    (book: BookResult, index: number, triggerEl: HTMLElement | null) => {
+      lastOpenerRef.current = triggerEl;
+      setDrawerState({
+        open: true,
+        source: "search",
+        book,
+        index,
+      });
+    },
+    [],
+  );
+
+  const stepSearchDrawer = useCallback(
+    (delta: -1 | 1) => {
+      setDrawerState((prev) => {
+        if (prev.source !== "search" || !response) {
+          return prev;
+        }
+        const nextIndex = prev.index + delta;
+        if (nextIndex < 0 || nextIndex >= response.results.length) {
+          return prev;
+        }
+        const nextBook = response.results[nextIndex];
+        return nextBook
+          ? { open: true, source: "search", book: nextBook, index: nextIndex }
+          : prev;
+      });
+    },
+    [response],
+  );
+
+  const getFinalFocusElement = useCallback((): HTMLElement | null => {
+    if (drawerState.source === "search" && drawerState.book) {
+      const detailButton = resultDetailButtonRefs.current.get(
+        drawerState.book.book_id,
+      );
+      if (detailButton && detailButton.isConnected) {
+        return detailButton;
+      }
+    }
+    if (lastOpenerRef.current && lastOpenerRef.current.isConnected) {
+      return lastOpenerRef.current;
+    }
+    return null;
+  }, [drawerState.book, drawerState.source]);
 
   const collectionSize = catalog?.collection_size ?? DEFAULT_COLLECTION_SIZE;
   const vocabSize = catalog?.vocab_size ?? DEFAULT_VOCAB_SIZE;
@@ -736,6 +840,8 @@ export function SearchClient() {
             onResetToDiscovery={handleResetToDiscovery}
             onSelectChip={handlePresetClick}
             onFallbackToVsm={handleFallbackToVsm}
+            onOpenDetail={handleOpenSearchBook}
+            registerDetailButton={registerResultDetailButton}
           />
         )}
 
@@ -744,11 +850,34 @@ export function SearchClient() {
             status={catalogStatus}
             books={catalog?.featured_books ?? []}
             onRetry={handleRetryCatalog}
+            onSelectBook={handleOpenCatalogBook}
           />
         )}
       </main>
 
       <TerasFooter collectionSize={collectionSize} vocabSize={vocabSize} />
+
+      <BookDetailDrawer
+        book={drawerState.book}
+        source={drawerState.source}
+        queryTerms={response?.query_terms ?? []}
+        open={drawerState.open}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDrawerState((prev) => ({ ...prev, open: false }));
+          }
+        }}
+        hasPrev={drawerState.source === "search" && drawerState.index > 0}
+        hasNext={
+          drawerState.source === "search" &&
+          response !== null &&
+          drawerState.index >= 0 &&
+          drawerState.index < response.results.length - 1
+        }
+        onPrev={() => stepSearchDrawer(-1)}
+        onNext={() => stepSearchDrawer(1)}
+        getFinalFocusElement={getFinalFocusElement}
+      />
     </div>
   );
 }
