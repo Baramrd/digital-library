@@ -89,8 +89,8 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
       page.getByRole("button", { name: "Cari", exact: true }),
     ).toBeVisible();
 
-    // 5 Natural presets under "Coba cari:"
-    await expect(page.getByText("Coba cari:")).toBeVisible();
+    // 5 Natural presets under "Contoh query:"
+    await expect(page.getByText("Contoh query:")).toBeVisible();
     for (const preset of NATURAL_PRESETS) {
       await expect(
         page.getByRole("button", { name: preset, exact: true }),
@@ -211,7 +211,7 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Penelusuran Koleksi Buku" }),
     ).toBeHidden();
-    await expect(page.getByText("Coba cari:")).toBeHidden();
+    await expect(page.getByText("Contoh query:")).toBeHidden();
     await expect(
       page.getByRole("region", { name: "Buku Pilihan" }),
     ).toBeHidden();
@@ -484,7 +484,10 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
     await input.fill("   ");
     await submitBtn.click();
     await expect(
-      page.getByRole("status").filter({ hasText: /Ketik query dalam bahasa Inggris/ }),
+      page.getByRole("status").filter({
+        hasText:
+          /Masukkan query pencarian dalam bahasa Inggris atau pilih salah satu contoh di bawah\./,
+      }),
     ).toBeVisible();
     await expect(input).toBeFocused();
     expect(searchHitCount).toBe(0);
