@@ -86,3 +86,8 @@ export const BOOLEAN_PLACEHOLDER =
 
 export const EMPTY_QUERY_MESSAGE =
   "Masukkan query pencarian dalam bahasa Inggris atau pilih salah satu contoh di bawah.";
+
+/** Heading label above the preset query chip strip for the active search mode. */
+export function getExampleChipsHeading(isBoolean: boolean): string {
+  return isBoolean ? "Contoh ekspresi Boolean:" : "Contoh query:";
+}
