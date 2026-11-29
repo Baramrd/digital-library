@@ -2,97 +2,43 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { AlertCircle, ArrowLeft, RefreshCw, Sparkles } from "lucide-react";
 
 import { BookDetailDrawer } from "@/components/BookDetailDrawer";
-import type { DrawerBook, DrawerSource } from "@/components/BookDetailDrawer";
 import { RecommendationShelf } from "@/components/RecommendationShelf";
-import { ResultCard } from "@/components/ResultCard";
-import { QuickTopicChips, SearchBar } from "@/components/SearchBar";
+import { SearchBar } from "@/components/SearchBar";
+import { SearchResultsView } from "@/components/SearchResultsView";
+import type { SearchErrorState } from "@/components/SearchResultsView";
 import { TerasFooter } from "@/components/TerasFooter";
 import { TerasHeader } from "@/components/TerasHeader";
-import { Button } from "@/components/ui/button";
 import {
+  ApiError,
   fetchCatalog,
   NETWORK_ERROR_MESSAGE,
-  SearchApiError,
   searchBooks,
 } from "@/lib/api";
 import type {
   BookResult,
   CatalogBook,
   CatalogResponse,
-  SearchErrorKind,
   SearchMethod,
   SearchResponse,
   TopK,
 } from "@/lib/api";
 import {
-  BOOLEAN_QUERY_CHIPS,
   CEDAR_FOCUS_RING,
   DEFAULT_COLLECTION_SIZE,
   DEFAULT_VOCAB_SIZE,
   EMPTY_QUERY_MESSAGE,
-  METHOD_FULL_LABELS,
-  NATURAL_QUERY_CHIPS,
 } from "@/lib/searchConfig";
 import { cn } from "@/lib/utils";
 
-interface SearchErrorState {
-  kind: Exclude<SearchErrorKind, "validation">;
-  message: string;
-}
+type DrawerState =
+  | { open: false; source: null }
+  | { open: boolean; source: "catalog"; book: CatalogBook }
+  | { open: boolean; source: "search"; book: BookResult; index: number };
 
-const ERROR_TITLES: Record<SearchErrorState["kind"], string> = {
-  network: "Gagal terhubung ke layanan pencarian",
-  server: "Layanan pencarian sedang bermasalah",
-};
-
-function EditorialSkeletonResults() {
-  return (
-    <div className="flex flex-col gap-4" aria-hidden="true">
-      {[0, 1, 2, 3].map((idx) => (
-        <div
-          key={idx}
-          data-slot="result-skeleton"
-          className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-4 shadow-xs sm:flex-row sm:items-start sm:gap-5 sm:p-5"
-        >
-          <div className="teras-skeleton h-6 w-28 animate-pulse rounded-full bg-[#ECE7DD] sm:hidden" />
-
-          <div className="flex items-start gap-3 sm:contents">
-            <div className="teras-skeleton aspect-[2/3] w-20 shrink-0 animate-pulse rounded-md bg-[#ECE7DD] sm:w-28 md:w-32" />
-
-            <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex flex-1 flex-col gap-2">
-                  <div className="teras-skeleton h-5 w-3/4 animate-pulse rounded bg-[#ECE7DD]" />
-                  <div className="teras-skeleton h-3.5 w-1/3 animate-pulse rounded bg-[#ECE7DD]" />
-                </div>
-                <div className="teras-skeleton hidden h-6 w-28 shrink-0 animate-pulse rounded-full bg-[#ECE7DD] sm:block" />
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                <div className="teras-skeleton h-5 w-24 animate-pulse rounded-full bg-[#ECE7DD]" />
-                <div className="teras-skeleton h-5 w-16 animate-pulse rounded-full bg-[#ECE7DD]" />
-                <div className="teras-skeleton h-5 w-20 animate-pulse rounded-full bg-[#ECE7DD]" />
-              </div>
-
-              <div className="hidden flex-col gap-1.5 pt-1 sm:flex">
-                <div className="teras-skeleton h-3.5 w-full animate-pulse rounded bg-[#ECE7DD]" />
-                <div className="teras-skeleton h-3.5 w-11/12 animate-pulse rounded bg-[#ECE7DD]" />
-                <div className="teras-skeleton h-3.5 w-2/3 animate-pulse rounded bg-[#ECE7DD]" />
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1.5 sm:hidden">
-            <div className="teras-skeleton h-3.5 w-full animate-pulse rounded bg-[#ECE7DD]" />
-            <div className="teras-skeleton h-3.5 w-4/5 animate-pulse rounded bg-[#ECE7DD]" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
+function closeDrawer(prev: DrawerState): DrawerState {
+  return prev.source === null ? prev : { ...prev, open: false };
 }
 
 function buildLiveAnnouncement(
@@ -117,357 +63,6 @@ function buildLiveAnnouncement(
   return `Menampilkan ${response.results.length} teratas dari ${response.total_matches.toLocaleString("id-ID")} buku relevan.`;
 }
 
-interface SearchResultsSectionProps {
-  collectionSize: number;
-  isLoading: boolean;
-  error: SearchErrorState | null;
-  response: SearchResponse | null;
-  booleanFallbackNote: boolean;
-  onRetry: () => void;
-  onResetToDiscovery: () => void;
-  onSelectChip: (chipQuery: string) => void;
-  onFallbackToVsm: (queryText: string) => void;
-  onOpenDetail: (
-    book: BookResult,
-    index: number,
-    triggerEl: HTMLElement | null,
-  ) => void;
-  registerDetailButton: (
-    bookId: number,
-    el: HTMLButtonElement | null,
-  ) => void;
-}
-
-function BackToDiscoveryButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-primary hover:underline sm:min-h-8",
-        CEDAR_FOCUS_RING,
-      )}
-    >
-      <ArrowLeft className="size-3.5" aria-hidden="true" />
-      <span>Kembali ke Jelajah</span>
-    </button>
-  );
-}
-
-function SearchResultsBody({
-  collectionSize,
-  isLoading,
-  error,
-  response,
-  booleanFallbackNote,
-  onRetry,
-  onResetToDiscovery,
-  onSelectChip,
-  onFallbackToVsm,
-  onOpenDetail,
-  registerDetailButton,
-}: SearchResultsSectionProps) {
-  if (isLoading) {
-    return (
-      <>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground">
-            Mencari di koleksi{" "}
-            <span className="tabular-nums">
-              {collectionSize.toLocaleString("id-ID")}
-            </span>{" "}
-            buku…
-          </p>
-          <BackToDiscoveryButton onClick={onResetToDiscovery} />
-        </div>
-        <EditorialSkeletonResults />
-      </>
-    );
-  }
-
-  if (error) {
-    return (
-      <div
-        role="alert"
-        className="flex flex-col gap-4 rounded-xl border border-[#93000A]/30 bg-[#FDF2F2] p-6 text-[#93000A]"
-      >
-        <div className="flex items-start gap-3">
-          <AlertCircle className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-          <div className="flex flex-col gap-1">
-            <h2 className="font-serif text-lg font-semibold">
-              {ERROR_TITLES[error.kind]}
-            </h2>
-            <p className="text-sm leading-relaxed text-[#93000A]/90">
-              {error.message}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            onClick={onRetry}
-            className={cn(
-              "min-h-11 bg-[#93000A] text-white hover:bg-[#7A0008] sm:min-h-9",
-              CEDAR_FOCUS_RING,
-            )}
-          >
-            <RefreshCw data-icon="inline-start" aria-hidden="true" />
-            <span>Coba lagi</span>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onResetToDiscovery}
-            className={cn(
-              "min-h-11 border-[#93000A]/35 bg-white text-[#93000A] hover:bg-white/80 sm:min-h-9",
-              CEDAR_FOCUS_RING,
-            )}
-          >
-            <ArrowLeft data-icon="inline-start" aria-hidden="true" />
-            <span>Kembali ke Jelajah</span>
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  if (!response) {
-    return null;
-  }
-
-  if (response.empty_after_preprocessing) {
-    return (
-      <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-6 shadow-xs">
-        <div className="flex flex-col gap-1.5">
-          <h2 className="font-serif text-xl font-semibold text-foreground">
-            Term tidak tersisa setelah normalisasi
-          </h2>
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            Kata umum bahasa Inggris (stopword), angka, atau tanda baca
-            diabaikan saat pencarian. Coba <strong>Term</strong> yang lebih
-            spesifik dalam bahasa Inggris, misalnya{" "}
-            <code className="font-mono text-foreground">fantasy</code> atau{" "}
-            <code className="font-mono text-foreground">history</code>.
-          </p>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <span className="text-xs font-medium text-muted-foreground">
-            {response.method === "boolean"
-              ? "Contoh ekspresi Boolean:"
-              : "Coba cari:"}
-          </span>
-          <QuickTopicChips
-            chips={
-              response.method === "boolean"
-                ? BOOLEAN_QUERY_CHIPS
-                : NATURAL_QUERY_CHIPS.slice(0, 3)
-            }
-            isBoolean={response.method === "boolean"}
-            onSelectChip={onSelectChip}
-          />
-        </div>
-
-        <div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onResetToDiscovery}
-            className={cn("min-h-11 sm:min-h-9", CEDAR_FOCUS_RING)}
-          >
-            <ArrowLeft data-icon="inline-start" aria-hidden="true" />
-            <span>Kembali ke Jelajah</span>
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  const ResultsListTag = response.method === "boolean" ? "ul" : "ol";
-
-  return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-col gap-0.5">
-          <p className="text-sm text-muted-foreground">
-            {response.method === "boolean" ? (
-              <>
-                Menampilkan{" "}
-                <strong className="font-semibold text-foreground tabular-nums">
-                  {response.results.length}
-                </strong>{" "}
-                dari{" "}
-                <strong className="font-semibold text-foreground tabular-nums">
-                  {response.total_matches.toLocaleString("id-ID")}
-                </strong>{" "}
-                buku cocok · Boolean (Binary Match)
-              </>
-            ) : (
-              <>
-                Menampilkan{" "}
-                <strong className="font-semibold text-foreground tabular-nums">
-                  {response.results.length}
-                </strong>{" "}
-                teratas dari{" "}
-                <strong className="font-semibold text-foreground tabular-nums">
-                  {response.total_matches.toLocaleString("id-ID")}
-                </strong>{" "}
-                buku relevan · {METHOD_FULL_LABELS[response.method]}
-              </>
-            )}
-          </p>
-          {booleanFallbackNote && (
-            <p className="text-xs text-muted-foreground">
-              Dialihkan ke VSM (operator logika Boolean diabaikan).
-            </p>
-          )}
-        </div>
-
-        <BackToDiscoveryButton onClick={onResetToDiscovery} />
-      </div>
-
-      {response.method === "boolean" && response.implicit_and_used && (
-        <p className="flex items-center gap-2 rounded-lg border border-border bg-accent/70 px-3.5 py-2 text-xs text-foreground">
-          <Sparkles
-            className="size-3.5 shrink-0 text-primary"
-            aria-hidden="true"
-          />
-          <span>
-            Kata yang berurutan tanpa operator otomatis dibaca sebagai{" "}
-            <code className="font-mono font-semibold">AND</code>.
-          </span>
-        </p>
-      )}
-
-      {response.results.length === 0 ? (
-        response.method === "boolean" ? (
-          <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-6 shadow-xs">
-            <div className="flex flex-col gap-1.5">
-              <h2 className="font-serif text-xl font-semibold text-foreground">
-                Belum ada buku yang cocok dengan kombinasi logika ini
-              </h2>
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                Longgarkan operator{" "}
-                <code className="font-mono text-foreground">AND</code> menjadi{" "}
-                <code className="font-mono text-foreground">OR</code>, kurangi
-                syarat <code className="font-mono text-foreground">NOT</code>,
-                atau jalankan pencarian berperingkat agar tetap menemukan buku
-                terdekat.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                onClick={() => onFallbackToVsm(response.query)}
-                className={cn("min-h-11 sm:min-h-9", CEDAR_FOCUS_RING)}
-              >
-                <span>Cari dengan VSM</span>
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={onResetToDiscovery}
-                className={cn(
-                  "min-h-11 border-input sm:min-h-9",
-                  CEDAR_FOCUS_RING,
-                )}
-              >
-                <ArrowLeft data-icon="inline-start" aria-hidden="true" />
-                <span>Kembali ke Jelajah</span>
-              </Button>
-            </div>
-
-            <div className="flex flex-col gap-2 border-t border-border/70 pt-3">
-              <span className="text-xs font-medium text-muted-foreground">
-                Contoh ekspresi Boolean:
-              </span>
-              <QuickTopicChips
-                chips={BOOLEAN_QUERY_CHIPS}
-                isBoolean
-                onSelectChip={onSelectChip}
-              />
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-6 shadow-xs">
-            <div className="flex flex-col gap-1.5">
-              <h2 className="font-serif text-xl font-semibold text-foreground">
-                Belum ada buku yang cocok
-              </h2>
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                Tidak ditemukan buku untuk{" "}
-                <span className="font-medium text-foreground">
-                  “{response.query}”
-                </span>
-                . Periksa ejaan bahasa Inggris atau sederhanakan{" "}
-                <strong>Term</strong> pencarian.
-              </p>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <span className="text-xs font-medium text-muted-foreground">
-                Coba cari:
-              </span>
-              <QuickTopicChips
-                chips={NATURAL_QUERY_CHIPS.slice(0, 3)}
-                isBoolean={false}
-                onSelectChip={onSelectChip}
-              />
-            </div>
-
-            <div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={onResetToDiscovery}
-                className={cn("min-h-11 sm:min-h-9", CEDAR_FOCUS_RING)}
-              >
-                <ArrowLeft data-icon="inline-start" aria-hidden="true" />
-                <span>Kembali ke Jelajah</span>
-              </Button>
-            </div>
-          </div>
-        )
-      ) : (
-        <ResultsListTag className="flex flex-col gap-4">
-          {response.results.map((book, index) => (
-            <li
-              key={`${response.method}-${response.k}-${response.query}-${book.book_id}`}
-            >
-              <ResultCard
-                book={book}
-                queryTerms={response.query_terms}
-                onOpenDetail={(triggerEl) =>
-                  onOpenDetail(book, index, triggerEl)
-                }
-                registerDetailButton={(el) =>
-                  registerDetailButton(book.book_id, el)
-                }
-              />
-            </li>
-          ))}
-        </ResultsListTag>
-      )}
-    </>
-  );
-}
-
-function SearchResultsSection(props: SearchResultsSectionProps) {
-  return (
-    <section
-      aria-label="Hasil pencarian buku"
-      aria-busy={props.isLoading}
-      className="mt-6 flex flex-col gap-4"
-    >
-      <SearchResultsBody {...props} />
-    </section>
-  );
-}
-
 /** Root client shell managing Discovery Home, Compact Search State, and catalog curation. */
 export function SearchClient() {
   const [query, setQuery] = useState("");
@@ -487,16 +82,9 @@ export function SearchClient() {
     "loading" | "ready" | "error"
   >("loading");
   const [catalogAttempt, setCatalogAttempt] = useState(0);
-  const [drawerState, setDrawerState] = useState<{
-    open: boolean;
-    source: DrawerSource;
-    book: DrawerBook | null;
-    index: number;
-  }>({
+  const [drawerState, setDrawerState] = useState<DrawerState>({
     open: false,
-    source: "catalog",
-    book: null,
-    index: -1,
+    source: null,
   });
 
   const abortRef = useRef<AbortController | null>(null);
@@ -564,7 +152,7 @@ export function SearchClient() {
       setSearchError(null);
       setLastSearchedQuery(trimmed);
       setBooleanFallbackNote(Boolean(options?.fromBooleanFallback));
-      setDrawerState((prev) => ({ ...prev, open: false }));
+      setDrawerState(closeDrawer);
       setIsLoading(true);
 
       try {
@@ -583,12 +171,12 @@ export function SearchClient() {
         }
         if (!controller.signal.aborted) {
           setResponse(null);
-          if (err instanceof SearchApiError && err.kind === "validation") {
+          if (err instanceof ApiError && err.kind === "validation") {
             setValidationError(err.message);
             requestAnimationFrame(() => {
               searchInputRef.current?.focus();
             });
-          } else if (err instanceof SearchApiError && err.kind === "server") {
+          } else if (err instanceof ApiError && err.kind === "server") {
             setSearchError({
               kind: "server",
               message: err.message,
@@ -597,7 +185,7 @@ export function SearchClient() {
             setSearchError({
               kind: "network",
               message:
-                err instanceof SearchApiError
+                err instanceof ApiError
                   ? err.message
                   : NETWORK_ERROR_MESSAGE,
             });
@@ -649,7 +237,7 @@ export function SearchClient() {
     }
     setMethod(nextMethod);
     setBooleanFallbackNote(false);
-    if (lastSearchedQuery && (response || validationError || searchError)) {
+    if (lastSearchedQuery) {
       void executeSearch(lastSearchedQuery, nextMethod, topK);
     }
   }
@@ -659,7 +247,7 @@ export function SearchClient() {
       return;
     }
     setTopK(nextK);
-    if (lastSearchedQuery && (response || validationError || searchError)) {
+    if (lastSearchedQuery) {
       void executeSearch(lastSearchedQuery, method, nextK);
     }
   }
@@ -680,7 +268,7 @@ export function SearchClient() {
     setValidationError(null);
     setSearchError(null);
     setBooleanFallbackNote(false);
-    setDrawerState((prev) => ({ ...prev, open: false }));
+    setDrawerState(closeDrawer);
   }, []);
 
   const handleOpenCatalogBook = useCallback(
@@ -690,7 +278,6 @@ export function SearchClient() {
         open: true,
         source: "catalog",
         book,
-        index: -1,
       });
     },
     [],
@@ -732,7 +319,7 @@ export function SearchClient() {
         }
         const nextBook = response.results[nextIndex];
         return nextBook
-          ? { open: true, source: "search", book: nextBook, index: nextIndex }
+          ? { open: prev.open, source: "search", book: nextBook, index: nextIndex }
           : prev;
       });
     },
@@ -740,7 +327,7 @@ export function SearchClient() {
   );
 
   const getFinalFocusElement = useCallback((): HTMLElement | null => {
-    if (drawerState.source === "search" && drawerState.book) {
+    if (drawerState.source === "search") {
       const detailButton = resultDetailButtonRefs.current.get(
         drawerState.book.book_id,
       );
@@ -752,12 +339,11 @@ export function SearchClient() {
       return lastOpenerRef.current;
     }
     return null;
-  }, [drawerState.book, drawerState.source]);
+  }, [drawerState]);
 
   const collectionSize = catalog?.collection_size ?? DEFAULT_COLLECTION_SIZE;
   const vocabSize = catalog?.vocab_size ?? DEFAULT_VOCAB_SIZE;
-  const isCompactSearch =
-    isLoading || response !== null || searchError !== null;
+  const isCompactSearch = lastSearchedQuery !== null;
   const isDiscoveryActive = !isCompactSearch;
   const liveAnnouncement = buildLiveAnnouncement(isLoading, response);
 
@@ -832,7 +418,7 @@ export function SearchClient() {
         </div>
 
         {isCompactSearch && (
-          <SearchResultsSection
+          <SearchResultsView
             collectionSize={collectionSize}
             isLoading={isLoading}
             error={searchError}
@@ -860,20 +446,19 @@ export function SearchClient() {
       <TerasFooter collectionSize={collectionSize} vocabSize={vocabSize} />
 
       <BookDetailDrawer
-        book={drawerState.book}
-        source={drawerState.source}
+        book={drawerState.source === null ? null : drawerState.book}
+        source={drawerState.source === "search" ? "search" : "catalog"}
         queryTerms={response?.query_terms ?? []}
         open={drawerState.open}
         onOpenChange={(open) => {
           if (!open) {
-            setDrawerState((prev) => ({ ...prev, open: false }));
+            setDrawerState(closeDrawer);
           }
         }}
         hasPrev={drawerState.source === "search" && drawerState.index > 0}
         hasNext={
           drawerState.source === "search" &&
           response !== null &&
-          drawerState.index >= 0 &&
           drawerState.index < response.results.length - 1
         }
         onPrev={() => stepSearchDrawer(-1)}

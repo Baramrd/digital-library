@@ -324,6 +324,107 @@ test.describe("TerasBuku Discovery Home E2E", () => {
     assertCleanConsole(guard);
   });
 
+  test("does not misclassify Arthurian, Artificial Intelligence, or Dying Earth as nonfiction (#2B4638)", async ({
+    page,
+  }) => {
+    const guard = attachErrorGuards(page);
+
+    await page.route("**/api/catalog", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          collection_size: 9820,
+          vocab_size: 47056,
+          featured_books: [
+            {
+              book_id: 1,
+              title: "Camelot Chronicles",
+              author: "Author One",
+              genres: ["Arthurian", "Fantasy"],
+              avg_rating: 4.2,
+              num_ratings: 1200,
+              snippet: "Arthurian fantasy test.",
+              description: "Arthurian fantasy test.",
+              url: "https://www.goodreads.com/book/show/1",
+            },
+            {
+              book_id: 2,
+              title: "Sunless Horizon",
+              author: "Author Two",
+              genres: ["Dying Earth"],
+              avg_rating: 4.15,
+              num_ratings: 1500,
+              snippet: "Dying Earth test.",
+              description: "Dying Earth test.",
+              url: "https://www.goodreads.com/book/show/2",
+            },
+            {
+              book_id: 3,
+              title: "Silicon Minds",
+              author: "Author Three",
+              genres: ["Artificial Intelligence"],
+              avg_rating: 4.3,
+              num_ratings: 2200,
+              snippet: "Artificial intelligence test.",
+              description: "Artificial intelligence test.",
+              url: "https://www.goodreads.com/book/show/3",
+            },
+            {
+              book_id: 4,
+              title: "Canvas & Form",
+              author: "Author Four",
+              genres: ["Visual Art"],
+              avg_rating: 4.4,
+              num_ratings: 1800,
+              snippet: "Visual art word-boundary match test.",
+              description: "Visual art word-boundary match test.",
+              url: "https://www.goodreads.com/book/show/4",
+            },
+            {
+              book_id: 5,
+              title: "Studio Monograph",
+              author: "Author Five",
+              genres: ["Art"],
+              avg_rating: 4.1,
+              num_ratings: 900,
+              snippet: "Exact art match test.",
+              description: "Exact art match test.",
+              url: "https://www.goodreads.com/book/show/5",
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.goto("/", { waitUntil: "networkidle" });
+
+    const shelf = page.getByRole("region", { name: "Meja Rekomendasi" });
+    const covers = shelf.locator('[data-slot="clothbound-cover"]');
+    await expect(covers).toHaveCount(5);
+
+    // Arthurian + Fantasy -> skips Arthurian, resolves to fantasy (#4B2B45 => rgb(75, 43, 69)), NOT nonfiction
+    await expect(covers.nth(0)).not.toHaveCSS("background-color", "rgb(43, 70, 56)");
+    await expect(covers.nth(0)).toHaveCSS("background-color", "rgb(75, 43, 69)");
+    await expect(covers.nth(0)).toContainText("Fantasy");
+
+    // Dying Earth -> neutral_0 (#453E38 => rgb(69, 62, 56)), NOT nonfiction
+    await expect(covers.nth(1)).not.toHaveCSS("background-color", "rgb(43, 70, 56)");
+    await expect(covers.nth(1)).toHaveCSS("background-color", "rgb(69, 62, 56)");
+    await expect(covers.nth(1)).toContainText("Dying Earth");
+
+    // Artificial Intelligence -> neutral_0, NOT nonfiction
+    await expect(covers.nth(2)).not.toHaveCSS("background-color", "rgb(43, 70, 56)");
+    await expect(covers.nth(2)).toHaveCSS("background-color", "rgb(69, 62, 56)");
+    await expect(covers.nth(2)).toContainText("Artificial Intelligence");
+
+    // Genuine word-boundary "Visual Art" and "Art" -> nonfiction (#2B4638 => rgb(43, 70, 56))
+    await expect(covers.nth(3)).toHaveCSS("background-color", "rgb(43, 70, 56)");
+    await expect(covers.nth(4)).toHaveCSS("background-color", "rgb(43, 70, 56)");
+
+    assertCleanConsole(guard);
+  });
+
   test("shows 5 warm #ECE7DD skeletons while /api/catalog loads and recovers from 500/abort without blocking search", async ({
     page,
   }) => {
@@ -438,14 +539,46 @@ test.describe("TerasBuku Discovery Home E2E", () => {
     await expect(header.getByText("Katalog 9.820 Buku")).toBeHidden();
 
     const shelf = page.getByRole("region", { name: "Meja Rekomendasi" });
-    await expect(
-      shelf.locator('[data-slot="recommendation-card"]'),
-    ).toHaveCount(5);
+    const cards = shelf.locator('[data-slot="recommendation-card"]');
+    await expect(cards).toHaveCount(5);
+
+    const assertFullReviewCounts = async () => {
+      const reviewMetrics = await cards.evaluateAll((cardEls) =>
+        cardEls.map((card) => {
+          const span = Array.from(card.querySelectorAll("span")).find((el) =>
+            /\bulasan$/.test(el.textContent?.trim() ?? ""),
+          );
+          if (!span) {
+            return null;
+          }
+          return {
+            text: span.textContent?.trim() ?? "",
+            scrollWidth: span.scrollWidth,
+            clientWidth: span.clientWidth,
+            textOverflow: getComputedStyle(span).textOverflow,
+            cardWidth: Math.round(card.getBoundingClientRect().width),
+          };
+        }),
+      );
+      expect(reviewMetrics.length).toBe(5);
+      for (const metric of reviewMetrics) {
+        expect(metric).not.toBeNull();
+        expect(metric!.cardWidth).toBe(168);
+        expect(metric!.scrollWidth).toBeLessThanOrEqual(metric!.clientWidth);
+        expect(metric!.textOverflow).not.toBe("ellipsis");
+      }
+    };
+
+    await assertFullReviewCounts();
 
     const hasOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
     );
     expect(hasOverflow).toBe(false);
+
+    // Also verify w-[168px] cards at tablet < 1024px (768x1024) never clip review counts
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await assertFullReviewCounts();
 
     assertCleanConsole(guard);
   });

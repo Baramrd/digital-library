@@ -8,10 +8,10 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
-  Star,
   X,
 } from "lucide-react";
 
+import { BookRatingSummary } from "@/components/BookRatingSummary";
 import { ClothboundCover } from "@/components/ClothboundCover";
 import { HighlightedTermText } from "@/components/HighlightedTermText";
 import { IrMetricPill } from "@/components/IrMetricPill";
@@ -283,19 +283,11 @@ export function BookDetailDrawer({
                         {book.author}
                       </DialogPrimitive.Description>
 
-                      <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground sm:justify-start">
-                        <span className="inline-flex items-center gap-1 font-semibold text-foreground tabular-nums">
-                          <Star
-                            className="size-3.5 fill-[#B45309] text-[#B45309]"
-                            aria-hidden="true"
-                          />
-                          {book.avg_rating.toFixed(2)}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="tabular-nums">
-                          {book.num_ratings.toLocaleString("id-ID")} ulasan
-                        </span>
-                      </div>
+                      <BookRatingSummary
+                        avgRating={book.avg_rating}
+                        numRatings={book.num_ratings}
+                        className="justify-center gap-x-2 sm:justify-start"
+                      />
 
                       {book.genres.length > 0 ? (
                         <div className="flex flex-wrap justify-center gap-1.5 pt-1 sm:justify-start">

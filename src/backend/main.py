@@ -2,6 +2,7 @@ from collections.abc import Callable
 from contextlib import asynccontextmanager
 import os
 from pathlib import Path
+from typing import TypedDict
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -23,22 +24,6 @@ RANKED_SEARCHERS: dict[str, Callable[[Collection, str, int], RankedSearchResult]
 }
 
 
-class BookResultResponse(BaseModel):
-    """Serialized book entry returned by the search HTTP endpoint."""
-
-    rank: int | None
-    score: float | None
-    book_id: int
-    title: str
-    author: str
-    genres: list[str]
-    avg_rating: float
-    num_ratings: int
-    snippet: str
-    description: str
-    url: str
-
-
 class CatalogBookResponse(BaseModel):
     """Serialized book entry returned by the curated catalog endpoint."""
 
@@ -51,6 +36,13 @@ class CatalogBookResponse(BaseModel):
     snippet: str
     description: str
     url: str
+
+
+class BookResultResponse(CatalogBookResponse):
+    """Serialized book entry returned by the search HTTP endpoint."""
+
+    rank: int | None
+    score: float | None
 
 
 class CatalogResponse(BaseModel):
@@ -115,6 +107,32 @@ def _build_search_response(
     )
 
 
+class _BaseBookFields(TypedDict):
+    book_id: int
+    title: str
+    author: str
+    genres: list[str]
+    avg_rating: float
+    num_ratings: int
+    snippet: str
+    description: str
+    url: str
+
+
+def _base_book_fields(book: Book) -> _BaseBookFields:
+    return {
+        "book_id": book.book_id,
+        "title": book.title,
+        "author": book.author,
+        "genres": book.genres,
+        "avg_rating": book.avg_rating,
+        "num_ratings": book.num_ratings,
+        "snippet": make_snippet(book.description),
+        "description": book.description,
+        "url": book.url,
+    }
+
+
 def _to_book_result(
     book: Book,
     *,
@@ -122,17 +140,9 @@ def _to_book_result(
     score: float | None = None,
 ) -> BookResultResponse:
     return BookResultResponse(
+        **_base_book_fields(book),
         rank=rank,
         score=score,
-        book_id=book.book_id,
-        title=book.title,
-        author=book.author,
-        genres=book.genres,
-        avg_rating=book.avg_rating,
-        num_ratings=book.num_ratings,
-        snippet=make_snippet(book.description),
-        description=book.description,
-        url=book.url,
     )
 
 
@@ -174,17 +184,7 @@ def _curate_featured_books(collection: Collection) -> list[Book]:
 
 def _to_catalog_book(book: Book) -> CatalogBookResponse:
     """Serialize a curated Book into CatalogBookResponse without rank or score."""
-    return CatalogBookResponse(
-        book_id=book.book_id,
-        title=book.title,
-        author=book.author,
-        genres=book.genres,
-        avg_rating=book.avg_rating,
-        num_ratings=book.num_ratings,
-        snippet=make_snippet(book.description),
-        description=book.description,
-        url=book.url,
-    )
+    return CatalogBookResponse(**_base_book_fields(book))
 
 
 def _build_catalog_response(collection: Collection) -> CatalogResponse:

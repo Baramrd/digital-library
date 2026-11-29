@@ -71,6 +71,10 @@ body {
   animation-timing-function: ease-out !important;
   --tw-enter-scale: 0.97;
   --tw-exit-scale: 0.97;
+  --tw-enter-translate-x: 0;
+  --tw-enter-translate-y: 0;
+  --tw-exit-translate-x: 0;
+  --tw-exit-translate-y: 0;
 }
 
 .teras-drawer-backdrop {

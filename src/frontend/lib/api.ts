@@ -1,9 +1,7 @@
 export type SearchMethod = "vsm" | "bm25" | "boolean";
 export type TopK = 5 | 10;
 
-export interface BookResult {
-  rank: number | null;
-  score: number | null;
+export interface CatalogBook {
   book_id: number;
   title: string;
   author: string;
@@ -13,6 +11,11 @@ export interface BookResult {
   snippet: string;
   description: string;
   url: string;
+}
+
+export interface BookResult extends CatalogBook {
+  rank: number | null;
+  score: number | null;
 }
 
 export interface SearchResponse {
@@ -28,25 +31,14 @@ export interface SearchResponse {
   results: BookResult[];
 }
 
-export interface CatalogBook {
-  book_id: number;
-  title: string;
-  author: string;
-  genres: string[];
-  avg_rating: number;
-  num_ratings: number;
-  snippet: string;
-  description: string;
-  url: string;
-}
-
 export interface CatalogResponse {
   collection_size: number;
   vocab_size: number;
   featured_books: CatalogBook[];
 }
 
-export type SearchErrorKind = "validation" | "server" | "network";
+export type ApiErrorKind = "validation" | "server" | "network";
+export type SearchErrorKind = ApiErrorKind;
 
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -57,14 +49,67 @@ export const NETWORK_ERROR_MESSAGE =
 export const SERVER_ERROR_MESSAGE =
   "Layanan pencarian sedang mengalami gangguan sementara. Silakan coba lagi beberapa saat lagi.";
 
-export class SearchApiError extends Error {
-  readonly kind: SearchErrorKind;
+export class ApiError extends Error {
+  readonly kind: ApiErrorKind;
 
-  constructor(message: string, kind: SearchErrorKind) {
+  constructor(message: string, kind: ApiErrorKind) {
     super(message);
-    this.name = "SearchApiError";
+    this.name = "ApiError";
     this.kind = kind;
   }
+}
+
+export { ApiError as SearchApiError };
+
+interface RequestApiJsonOptions {
+  signal?: AbortSignal;
+  networkErrorMessage: string;
+  serverErrorMessage: string;
+  clientErrorMessage?: (status: number, detail?: string) => string;
+}
+
+async function parseErrorDetail(res: Response): Promise<string | undefined> {
+  try {
+    const errBody = (await res.json()) as { detail?: string };
+    if (typeof errBody.detail === "string" && errBody.detail.trim()) {
+      return errBody.detail;
+    }
+  } catch {
+    // Ignore non-JSON error body
+  }
+  return undefined;
+}
+
+async function requestApiJson<T>(
+  path: string,
+  options: RequestApiJsonOptions,
+): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      cache: "no-store",
+      signal: options.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw err;
+    }
+    throw new ApiError(options.networkErrorMessage, "network");
+  }
+
+  if (!res.ok) {
+    if (options.clientErrorMessage && res.status >= 400 && res.status < 500) {
+      const parsedDetail = await parseErrorDetail(res);
+      throw new ApiError(
+        options.clientErrorMessage(res.status, parsedDetail),
+        "validation",
+      );
+    }
+
+    throw new ApiError(options.serverErrorMessage, "server");
+  }
+
+  return (await res.json()) as T;
 }
 
 export async function searchBooks(
@@ -79,68 +124,21 @@ export async function searchBooks(
     k: String(k),
   });
 
-  let res: Response;
-  try {
-    res = await fetch(`${API_URL}/api/search?${params.toString()}`, {
-      cache: "no-store",
-      signal,
-    });
-  } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
-      throw err;
-    }
-    throw new SearchApiError(NETWORK_ERROR_MESSAGE, "network");
-  }
-
-  if (!res.ok) {
-    let parsedDetail: string | undefined;
-    try {
-      const errBody = (await res.json()) as { detail?: string };
-      if (typeof errBody.detail === "string" && errBody.detail.trim()) {
-        parsedDetail = errBody.detail;
-      }
-    } catch {
-      // Ignore non-JSON error body
-    }
-
-    if (res.status >= 400 && res.status < 500) {
-      throw new SearchApiError(
-        parsedDetail ?? `Permintaan pencarian tidak valid (HTTP ${res.status}).`,
-        "validation",
-      );
-    }
-
-    throw new SearchApiError(SERVER_ERROR_MESSAGE, "server");
-  }
-
-  return (await res.json()) as SearchResponse;
+  return requestApiJson<SearchResponse>(`/api/search?${params.toString()}`, {
+    signal,
+    networkErrorMessage: NETWORK_ERROR_MESSAGE,
+    serverErrorMessage: SERVER_ERROR_MESSAGE,
+    clientErrorMessage: (status, detail) =>
+      detail ?? `Permintaan pencarian tidak valid (HTTP ${status}).`,
+  });
 }
 
 export async function fetchCatalog(
   signal?: AbortSignal,
 ): Promise<CatalogResponse> {
-  let res: Response;
-  try {
-    res = await fetch(`${API_URL}/api/catalog`, {
-      cache: "no-store",
-      signal,
-    });
-  } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
-      throw err;
-    }
-    throw new SearchApiError(
-      "Tidak dapat memuat katalog rekomendasi dari server.",
-      "network",
-    );
-  }
-
-  if (!res.ok) {
-    throw new SearchApiError(
-      "Katalog rekomendasi belum dapat dimuat.",
-      res.status >= 400 && res.status < 500 ? "validation" : "server",
-    );
-  }
-
-  return (await res.json()) as CatalogResponse;
+  return requestApiJson<CatalogResponse>("/api/catalog", {
+    signal,
+    networkErrorMessage: "Tidak dapat memuat katalog rekomendasi dari server.",
+    serverErrorMessage: "Katalog rekomendasi belum dapat dimuat.",
+  });
 }
