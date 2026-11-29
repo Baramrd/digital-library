@@ -417,10 +417,22 @@ test.describe("Ticket 12: Edge States, Responsive Breakpoints & WCAG 2.1 A11y", 
       return {
         duration: style.animationDuration,
         timing: style.animationTimingFunction,
+        enterScale: style.getPropertyValue("--tw-enter-scale").trim(),
+        exitScale: style.getPropertyValue("--tw-exit-scale").trim(),
+        enterX: style.getPropertyValue("--tw-enter-translate-x").trim(),
+        enterY: style.getPropertyValue("--tw-enter-translate-y").trim(),
+        exitX: style.getPropertyValue("--tw-exit-translate-x").trim(),
+        exitY: style.getPropertyValue("--tw-exit-translate-y").trim(),
       };
     });
     expect(popoverMotion.duration).toBe("0.15s");
     expect(popoverMotion.timing).toBe("ease-out");
+    expect(Number(popoverMotion.enterScale)).toBe(0.97);
+    expect(Number(popoverMotion.exitScale)).toBe(0.97);
+    expect(popoverMotion.enterX).toBe("0");
+    expect(popoverMotion.enterY).toBe("0");
+    expect(popoverMotion.exitX).toBe("0");
+    expect(popoverMotion.exitY).toBe("0");
     await page.keyboard.press("Escape");
 
     await page
@@ -431,13 +443,29 @@ test.describe("Ticket 12: Edge States, Responsive Breakpoints & WCAG 2.1 A11y", 
     await expect(modalPanel).toBeVisible();
     const modalMotion = await modalPanel.evaluate((el) => {
       const style = getComputedStyle(el);
+      const overlay = document.querySelector('[data-slot="dialog-overlay"]');
+      const overlayStyle = overlay ? getComputedStyle(overlay) : null;
       return {
         duration: style.animationDuration,
         timing: style.animationTimingFunction,
+        enterX: style.getPropertyValue("--tw-enter-translate-x").trim(),
+        enterY: style.getPropertyValue("--tw-enter-translate-y").trim(),
+        exitX: style.getPropertyValue("--tw-exit-translate-x").trim(),
+        exitY: style.getPropertyValue("--tw-exit-translate-y").trim(),
+        overlayDuration: overlayStyle?.animationDuration ?? null,
+        overlayTiming: overlayStyle?.animationTimingFunction ?? null,
       };
     });
     expect(modalMotion.duration).toBe("0.15s");
     expect(modalMotion.timing).toBe("ease-out");
+    expect(modalMotion.enterX).toBe("0");
+    expect(modalMotion.enterY).toBe("0");
+    expect(modalMotion.exitX).toBe("0");
+    expect(modalMotion.exitY).toBe("0");
+    expect(modalMotion.overlayDuration).toBe("0.15s");
+    expect(["ease-out", "cubic-bezier(0, 0, 0.2, 1)"]).toContain(
+      modalMotion.overlayTiming,
+    );
     await page.keyboard.press("Escape");
 
     await page

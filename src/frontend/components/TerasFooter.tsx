@@ -1,6 +1,6 @@
 "use client";
 
-import { AboutModal } from "@/components/TerasHeader";
+import { AboutModal } from "@/components/AboutModal";
 
 /** Minimal one-line footer summarizing the indexed Collection and retrieval methods. */
 export function TerasFooter({

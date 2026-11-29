@@ -140,11 +140,11 @@ const BUCKET_RULES: ReadonlyArray<{
     GenreBucket,
     "neutral_0" | "neutral_1" | "neutral_2" | "neutral_3"
   >;
-  keywords: readonly string[];
+  genrePatterns: readonly (string | RegExp)[];
 }> = [
   {
     bucket: "philosophy",
-    keywords: [
+    genrePatterns: [
       "mental health",
       "self help",
       "philosophy",
@@ -159,7 +159,7 @@ const BUCKET_RULES: ReadonlyArray<{
   },
   {
     bucket: "scifi",
-    keywords: [
+    genrePatterns: [
       "science fiction",
       "sci-fi",
       "dystopia",
@@ -171,7 +171,7 @@ const BUCKET_RULES: ReadonlyArray<{
   },
   {
     bucket: "nonfiction",
-    keywords: [
+    genrePatterns: [
       "true crime",
       "history",
       "biography",
@@ -181,7 +181,7 @@ const BUCKET_RULES: ReadonlyArray<{
       "science",
       "politics",
       "travel",
-      "art",
+      /\bart\b/,
       "music",
       "health",
       "nature",
@@ -190,7 +190,7 @@ const BUCKET_RULES: ReadonlyArray<{
   },
   {
     bucket: "classics",
-    keywords: [
+    genrePatterns: [
       "classics",
       "historical fiction",
       "literary fiction",
@@ -203,7 +203,7 @@ const BUCKET_RULES: ReadonlyArray<{
   },
   {
     bucket: "fantasy",
-    keywords: [
+    genrePatterns: [
       "fantasy",
       "magic",
       "paranormal",
@@ -216,7 +216,7 @@ const BUCKET_RULES: ReadonlyArray<{
   },
   {
     bucket: "mystery",
-    keywords: [
+    genrePatterns: [
       "mystery",
       "thriller",
       "horror",
@@ -229,11 +229,11 @@ const BUCKET_RULES: ReadonlyArray<{
   },
   {
     bucket: "romance",
-    keywords: ["romance", "chick lit", "romantic", "erotica"],
+    genrePatterns: ["romance", "chick lit", "romantic", "erotica"],
   },
   {
     bucket: "young_adult",
-    keywords: [
+    genrePatterns: [
       "young adult",
       "childrens",
       "middle grade",
@@ -248,11 +248,73 @@ const BUCKET_RULES: ReadonlyArray<{
   },
 ];
 
-const SIZE_CLASSES: Record<ClothboundCoverSize, string> = {
-  xs: "w-12 aspect-[2/3] rounded-sm",
-  sm: "w-20 aspect-[2/3] rounded-md",
-  md: "w-28 sm:w-32 aspect-[2/3] rounded-md",
-  lg: "w-36 sm:w-44 aspect-[2/3] rounded-lg",
+interface ClothboundSizeConfig {
+  containerClass: string;
+  paddingClass: string;
+  metaTextClass: string;
+  titleClampClass: string;
+  titleTextClasses: {
+    short: string;
+    medium: string;
+    long: string;
+  };
+  emblemDim: number;
+  showSeries: boolean;
+}
+
+const SIZE_CONFIG: Record<ClothboundCoverSize, ClothboundSizeConfig> = {
+  xs: {
+    containerClass: "w-12 aspect-[2/3] rounded-sm",
+    paddingClass: "p-1.5",
+    metaTextClass: "text-[8px]",
+    titleClampClass: "line-clamp-3",
+    titleTextClasses: {
+      short: "text-[8px]",
+      medium: "text-[7px]",
+      long: "text-[7px]",
+    },
+    emblemDim: 0,
+    showSeries: false,
+  },
+  sm: {
+    containerClass: "w-20 aspect-[2/3] rounded-md",
+    paddingClass: "px-2 py-2.5",
+    metaTextClass: "text-[9px]",
+    titleClampClass: "line-clamp-3",
+    titleTextClasses: {
+      short: "text-[11px]",
+      medium: "text-[10px]",
+      long: "text-[9px]",
+    },
+    emblemDim: 14,
+    showSeries: false,
+  },
+  md: {
+    containerClass: "w-28 sm:w-32 aspect-[2/3] rounded-md",
+    paddingClass: "px-3 py-3.5",
+    metaTextClass: "text-[9px]",
+    titleClampClass: "line-clamp-3",
+    titleTextClasses: {
+      short: "text-[13px]",
+      medium: "text-[11.5px]",
+      long: "text-[10.5px]",
+    },
+    emblemDim: 20,
+    showSeries: true,
+  },
+  lg: {
+    containerClass: "w-36 sm:w-44 aspect-[2/3] rounded-lg",
+    paddingClass: "px-3.5 py-4",
+    metaTextClass: "text-[10px]",
+    titleClampClass: "line-clamp-4",
+    titleTextClasses: {
+      short: "text-[15px]",
+      medium: "text-[13.5px]",
+      long: "text-[12px]",
+    },
+    emblemDim: 22,
+    showSeries: true,
+  },
 };
 
 /** Split a trailing parenthetical series label `(Series, #N)` from the main title. */
@@ -297,7 +359,13 @@ export function resolveClothboundAppearance(
       continue;
     }
     for (const rule of BUCKET_RULES) {
-      if (rule.keywords.some((kw) => normalized.includes(kw))) {
+      if (
+        rule.genrePatterns.some((pattern) =>
+          typeof pattern === "string"
+            ? normalized.includes(pattern)
+            : pattern.test(normalized),
+        )
+      ) {
         return { bucket: rule.bucket, primaryGenre: rawGenre };
       }
     }
@@ -310,35 +378,15 @@ export function resolveClothboundAppearance(
   return { bucket: neutralBucket, primaryGenre: genres[0] };
 }
 
-function getTitleSizeClass(size: ClothboundCoverSize, len: number): string {
-  if (size === "xs") {
-    return len > 36 ? "text-[7px]" : "text-[8px]";
-  }
-  if (size === "sm") {
-    if (len > 60) return "text-[9px]";
-    if (len > 36) return "text-[10px]";
-    return "text-[11px]";
-  }
-  if (size === "lg") {
-    if (len > 60) return "text-[12px]";
-    if (len > 36) return "text-[13.5px]";
-    return "text-[15px]";
-  }
-  if (len > 60) return "text-[10.5px]";
-  if (len > 36) return "text-[11.5px]";
-  return "text-[13px]";
-}
-
 function ColophonEmblem({
   motifIndex,
   color,
-  size,
+  dim,
 }: {
   motifIndex: number;
   color: string;
-  size: ClothboundCoverSize;
+  dim: number;
 }) {
-  const dim = size === "sm" ? 14 : size === "lg" ? 22 : 20;
 
   switch (motifIndex) {
     case 0:
@@ -484,7 +532,13 @@ export function ClothboundCover({
   const palette = HERITAGE_PALETTES[bucket];
   const motifIndex = Math.abs(bookId) % 6;
   const { mainTitle, seriesLabel } = splitTitleParts(title);
-  const titleSizeClass = getTitleSizeClass(size, mainTitle.length);
+  const sizeConfig = SIZE_CONFIG[size];
+  const titleSizeClass =
+    mainTitle.length > 60
+      ? sizeConfig.titleTextClasses.long
+      : mainTitle.length > 36
+        ? sizeConfig.titleTextClasses.medium
+        : sizeConfig.titleTextClasses.short;
 
   if (size === "xs") {
     return (
@@ -497,8 +551,9 @@ export function ClothboundCover({
           borderColor: palette.accent,
         }}
         className={cn(
-          "relative flex shrink-0 flex-col justify-between overflow-hidden border p-1.5 shadow-xs select-none",
-          SIZE_CLASSES.xs,
+          "relative flex shrink-0 flex-col justify-between overflow-hidden border shadow-xs select-none",
+          sizeConfig.containerClass,
+          sizeConfig.paddingClass,
           className,
         )}
       >
@@ -508,7 +563,8 @@ export function ClothboundCover({
         />
         <span
           className={cn(
-            "line-clamp-3 font-serif font-semibold leading-tight break-words",
+            "font-serif font-semibold leading-tight break-words",
+            sizeConfig.titleClampClass,
             titleSizeClass,
           )}
         >
@@ -529,7 +585,7 @@ export function ClothboundCover({
       }}
       className={cn(
         "relative flex shrink-0 flex-col justify-between overflow-hidden border-l-4 shadow-sm select-none",
-        SIZE_CLASSES[size],
+        sizeConfig.containerClass,
         className,
       )}
     >
@@ -542,18 +598,14 @@ export function ClothboundCover({
       <div
         className={cn(
           "relative flex h-full flex-col items-center justify-between text-center",
-          size === "sm"
-            ? "px-2 py-2.5"
-            : size === "lg"
-              ? "px-3.5 py-4"
-              : "px-3 py-3.5",
+          sizeConfig.paddingClass,
         )}
       >
         <span
           style={{ color: palette.accent }}
           className={cn(
             "max-w-full truncate font-medium tracking-[0.01em]",
-            size === "lg" ? "text-[10px]" : "text-[9px]",
+            sizeConfig.metaTextClass,
           )}
         >
           {primaryGenre}
@@ -563,14 +615,14 @@ export function ClothboundCover({
           <p
             className={cn(
               "w-full font-serif font-semibold leading-tight break-words",
-              size === "lg" ? "line-clamp-4" : "line-clamp-3",
+              sizeConfig.titleClampClass,
               titleSizeClass,
             )}
           >
             {mainTitle}
           </p>
 
-          {seriesLabel && size !== "sm" && (
+          {seriesLabel && sizeConfig.showSeries && (
             <p
               style={{ color: palette.muted }}
               className="line-clamp-1 w-full font-serif text-[9px] italic"
@@ -582,7 +634,7 @@ export function ClothboundCover({
           <ColophonEmblem
             motifIndex={motifIndex}
             color={palette.accent}
-            size={size}
+            dim={sizeConfig.emblemDim}
           />
         </div>
 
@@ -590,7 +642,7 @@ export function ClothboundCover({
           style={{ color: palette.muted }}
           className={cn(
             "max-w-full truncate font-medium",
-            size === "lg" ? "text-[10px]" : "text-[9px]",
+            sizeConfig.metaTextClass,
           )}
         >
           {author}

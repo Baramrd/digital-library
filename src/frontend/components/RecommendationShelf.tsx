@@ -1,7 +1,8 @@
 "use client";
 
-import { RefreshCw, Star } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 
+import { BookRatingSummary } from "@/components/BookRatingSummary";
 import { ClothboundCover } from "@/components/ClothboundCover";
 import { Button } from "@/components/ui/button";
 import type { CatalogBook } from "@/lib/api";
@@ -51,19 +52,11 @@ function RecommendationCardContent({ book }: { book: CatalogBook }) {
             {book.author}
           </span>
         </div>
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
-          <span className="inline-flex items-center gap-1 font-semibold text-foreground">
-            <Star
-              className="size-3 fill-[#B45309] text-[#B45309]"
-              aria-hidden="true"
-            />
-            {book.avg_rating.toFixed(2)}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span className="truncate">
-            {book.num_ratings.toLocaleString("id-ID")} ulasan
-          </span>
-        </div>
+        <BookRatingSummary
+          avgRating={book.avg_rating}
+          numRatings={book.num_ratings}
+          starClassName="size-3"
+        />
       </div>
     </>
   );
@@ -79,11 +72,8 @@ export function RecommendationShelf({
   status: "loading" | "ready" | "error";
   books: readonly CatalogBook[];
   onRetry: () => void;
-  onSelectBook?: (book: CatalogBook, triggerEl: HTMLElement | null) => void;
+  onSelectBook: (book: CatalogBook, triggerEl: HTMLElement | null) => void;
 }) {
-  const cardClassName =
-    "group flex w-[168px] shrink-0 snap-start flex-col gap-2.5 rounded-xl border border-border/80 bg-card p-3 text-left transition-colors lg:w-auto";
-
   return (
     <section
       aria-labelledby="meja-rekomendasi-heading"
@@ -107,11 +97,9 @@ export function RecommendationShelf({
             </p>
           </div>
         </div>
-        {onSelectBook && (
-          <span className="text-xs text-muted-foreground">
-            Pilih buku untuk membaca sinopsis lengkap
-          </span>
-        )}
+        <span className="text-xs text-muted-foreground">
+          Pilih buku untuk membaca sinopsis lengkap
+        </span>
       </div>
 
       {status === "loading" && <RecommendationSkeletonShelf />}
@@ -144,31 +132,20 @@ export function RecommendationShelf({
 
       {status === "ready" && (
         <div className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 lg:grid lg:grid-cols-5 lg:overflow-visible lg:pb-0">
-          {books.map((book) =>
-            onSelectBook ? (
-              <button
-                key={book.book_id}
-                data-slot="recommendation-card"
-                type="button"
-                onClick={(e) => onSelectBook(book, e.currentTarget)}
-                className={cn(
-                  cardClassName,
-                  "hover:border-primary/60",
-                  CEDAR_FOCUS_RING,
-                )}
-              >
-                <RecommendationCardContent book={book} />
-              </button>
-            ) : (
-              <div
-                key={book.book_id}
-                data-slot="recommendation-card"
-                className={cardClassName}
-              >
-                <RecommendationCardContent book={book} />
-              </div>
-            ),
-          )}
+          {books.map((book) => (
+            <button
+              key={book.book_id}
+              data-slot="recommendation-card"
+              type="button"
+              onClick={(e) => onSelectBook(book, e.currentTarget)}
+              className={cn(
+                "group flex w-[168px] shrink-0 snap-start flex-col gap-2.5 rounded-xl border border-border/80 bg-card p-3 text-left transition-colors hover:border-primary/60 lg:w-auto",
+                CEDAR_FOCUS_RING,
+              )}
+            >
+              <RecommendationCardContent book={book} />
+            </button>
+          ))}
         </div>
       )}
     </section>

@@ -318,7 +318,8 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
     await popover.getByRole("button", { name: /BM25 \(Okapi\)/ }).click();
     await popover.getByRole("button", { name: "Top-5", exact: true }).click();
     await page.keyboard.press("Escape");
-    await expect(vsmCards).toHaveCount(5);
+    const bm25Cards = page.locator("ol > li");
+    await expect(bm25Cards).toHaveCount(5);
 
     // Reset via ← Kembali ke Jelajah
     await page.getByRole("button", { name: "Kembali ke Jelajah" }).click();
@@ -326,7 +327,7 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
       page.getByRole("heading", { level: 1, name: "Temukan bacaan berikutnya." }),
     ).toBeVisible();
     await expect(page.getByRole("region", { name: "Meja Rekomendasi" })).toBeVisible();
-    await expect(vsmCards).toHaveCount(0);
+    await expect(bm25Cards).toHaveCount(0);
     await expect(input).toHaveValue("");
     await expect(
       page.getByRole("button", {
@@ -337,9 +338,9 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
 
     // Reset via Jelajah & TerasBuku also preserve BM25 · Top-5
     await page.getByRole("button", { name: NATURAL_PRESETS[0], exact: true }).click();
-    await expect(vsmCards).toHaveCount(5);
+    await expect(bm25Cards).toHaveCount(5);
     await page.getByRole("banner").getByRole("button", { name: "Jelajah" }).click();
-    await expect(vsmCards).toHaveCount(0);
+    await expect(bm25Cards).toHaveCount(0);
     await expect(
       page.getByRole("button", {
         name: /Setelan pencarian aktif: BM25 \(Okapi\), Top-5/,
@@ -347,9 +348,9 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
     ).toContainText("BM25 · Top-5");
 
     await page.getByRole("button", { name: NATURAL_PRESETS[0], exact: true }).click();
-    await expect(vsmCards).toHaveCount(5);
+    await expect(bm25Cards).toHaveCount(5);
     await page.getByRole("banner").getByRole("button", { name: "TerasBuku" }).click();
-    await expect(vsmCards).toHaveCount(0);
+    await expect(bm25Cards).toHaveCount(0);
     await expect(
       page.getByRole("button", {
         name: /Setelan pencarian aktif: BM25 \(Okapi\), Top-5/,
@@ -873,6 +874,165 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
         .nth(1)
         .getByRole("button", { name: "Lihat detail", exact: true }),
     ).toBeFocused();
+
+    assertCleanConsole(guard);
+  });
+
+  test("changing method and Top-k in Popover while initial search is loading aborts stale request and renders updated settings", async ({
+    page,
+  }) => {
+    const guard = attachErrorGuards(page);
+    await gotoHome(page);
+
+    const abortedUrls: string[] = [];
+    page.on("requestfailed", (req) => {
+      if (req.url().includes("/api/search")) {
+        abortedUrls.push(req.url());
+      }
+    });
+
+    let releaseVsm!: () => void;
+    const vsmGate = new Promise<void>((resolve) => {
+      releaseVsm = resolve;
+    });
+    let markVsmSeen!: () => void;
+    const vsmSeen = new Promise<void>((resolve) => {
+      markVsmSeen = resolve;
+    });
+
+    let releaseBm25Top10!: () => void;
+    const bm25Top10Gate = new Promise<void>((resolve) => {
+      releaseBm25Top10 = resolve;
+    });
+    let markBm25Top10Seen!: () => void;
+    const bm25Top10Seen = new Promise<void>((resolve) => {
+      markBm25Top10Seen = resolve;
+    });
+
+    await page.route("**/api/search*", async (route) => {
+      const url = route.request().url();
+      if (url.includes("method=vsm")) {
+        markVsmSeen();
+        await vsmGate;
+        await route.continue().catch(() => {});
+        return;
+      }
+      if (url.includes("method=bm25") && url.includes("k=10")) {
+        markBm25Top10Seen();
+        await bm25Top10Gate;
+        await route.continue().catch(() => {});
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.getByRole("button", { name: NATURAL_PRESETS[0], exact: true }).click();
+    await vsmSeen;
+
+    // Initial search is still in-flight (isLoading === true, response === null)
+    await expect(page.getByRole("button", { name: "Mencari…" })).toBeDisabled();
+    await expect(page.locator('[data-slot="result-skeleton"]')).toHaveCount(4);
+
+    // Change method to BM25 while VSM is still loading -> aborts VSM, fires BM25 Top-10
+    await page
+      .getByRole("button", {
+        name: /Setelan pencarian aktif: VSM \(TF-IDF\), Top-10/,
+      })
+      .click();
+    const popover = page.getByRole("dialog", { name: "Setelan pencarian" });
+    await popover.getByRole("button", { name: /BM25 \(Okapi\)/ }).click();
+    await bm25Top10Seen;
+    await expect.poll(() => abortedUrls.some((u) => u.includes("method=vsm"))).toBe(true);
+
+    // Change Top-k to Top-5 while BM25 Top-10 is still loading -> aborts BM25 Top-10, fires BM25 Top-5
+    await popover.getByRole("button", { name: "Top-5", exact: true }).click();
+    await expect
+      .poll(() =>
+        abortedUrls.some((u) => u.includes("method=bm25") && u.includes("k=10")),
+      )
+      .toBe(true);
+
+    await page.keyboard.press("Escape");
+
+    // Final BM25 Top-5 results render accurately without stale VSM overwriting them
+    const bm25Cards = page.locator("ol > li");
+    await expect(bm25Cards).toHaveCount(5);
+    await expect(bm25Cards.first().getByLabel("Peringkat 1")).toHaveText(
+      "#1 · Skor 17.0851",
+    );
+    await expect(bm25Cards.first()).toContainText("The Name of the Wind");
+    await expect(
+      page.getByText(/Menampilkan\s+5\s+teratas dari\s+3\.304\s+buku relevan\s*·\s*BM25 \(Okapi\)/),
+    ).toBeVisible();
+
+    releaseVsm();
+    releaseBm25Top10();
+    await page.unroute("**/api/search*");
+
+    assertCleanConsole(guard);
+  });
+
+  test("Boolean HTTP 400 hides prior results without snapping back to Discovery Home while editing, and Kembali ke Jelajah exits cleanly", async ({
+    page,
+  }) => {
+    const guard = attachErrorGuards(page);
+    await gotoHome(page);
+
+    // Switch to Boolean and run an active search first
+    await page
+      .getByRole("button", { name: /Setelan pencarian aktif:/ })
+      .click();
+    await page
+      .getByRole("dialog", { name: "Setelan pencarian" })
+      .getByRole("button", { name: /Boolean \(Logika\)/ })
+      .click();
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("button", { name: BOOLEAN_PRESETS[1], exact: true }).click();
+    await expect(page.locator("ul > li")).toHaveCount(10);
+
+    const heroHeading = page.getByRole("heading", {
+      level: 1,
+      name: "Temukan bacaan berikutnya.",
+    });
+    const shelf = page.getByRole("region", { name: "Meja Rekomendasi" });
+    await expect(heroHeading).toBeHidden();
+    await expect(shelf).toBeHidden();
+
+    // Submit malformed Boolean query -> HTTP 400
+    const input = page.getByRole("textbox", {
+      name: "Cari buku dalam bahasa Inggris",
+    });
+    const submitBtn = page.getByRole("button", { name: "Cari", exact: true });
+
+    guard.allowValidation400 = true;
+    await input.fill("(dystopian AND");
+    await submitBtn.click();
+
+    const alertBox = page.locator("main [role='alert']");
+    await expect(alertBox).toBeVisible();
+    guard.allowValidation400 = false;
+
+    // Prior results are hidden AND Hero / Meja Rekomendasi remain hidden
+    await expect(page.locator("ul > li")).toHaveCount(0);
+    await expect(page.locator("ol > li")).toHaveCount(0);
+    await expect(heroHeading).toBeHidden();
+    await expect(shelf).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: "Kembali ke Jelajah" }),
+    ).toBeVisible();
+
+    // Typing to fix the malformed query clears the alert WITHOUT snapping back to Discovery Home
+    await input.pressSequentially(" totalitarian)");
+    await expect(alertBox).toHaveCount(0);
+    await expect(heroHeading).toBeHidden();
+    await expect(shelf).toBeHidden();
+
+    // Kembali ke Jelajah lets the user exit cleanly back to Discovery Home
+    await page.getByRole("button", { name: "Kembali ke Jelajah" }).click();
+    await expect(heroHeading).toBeVisible();
+    await expect(shelf).toBeVisible();
+    await expect(input).toHaveValue("");
 
     assertCleanConsole(guard);
   });
