@@ -51,7 +51,11 @@ export type SearchErrorKind = "validation" | "server" | "network";
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
-export const NETWORK_ERROR_MESSAGE = `Tidak dapat terhubung ke layanan pencarian (${API_URL}). Pastikan server backend sedang berjalan lalu coba ulang.`;
+export const NETWORK_ERROR_MESSAGE =
+  "Gagal terhubung ke layanan pencarian. Pastikan koneksi atau server lokal aktif lalu coba lagi.";
+
+export const SERVER_ERROR_MESSAGE =
+  "Layanan pencarian sedang mengalami gangguan sementara. Silakan coba lagi beberapa saat lagi.";
 
 export class SearchApiError extends Error {
   readonly kind: SearchErrorKind;
@@ -106,11 +110,7 @@ export async function searchBooks(
       );
     }
 
-    throw new SearchApiError(
-      parsedDetail ??
-        `Layanan pencarian sedang mengalami gangguan (HTTP ${res.status}). Silakan coba ulang.`,
-      "server",
-    );
+    throw new SearchApiError(SERVER_ERROR_MESSAGE, "server");
   }
 
   return (await res.json()) as SearchResponse;
@@ -137,7 +137,7 @@ export async function fetchCatalog(
 
   if (!res.ok) {
     throw new SearchApiError(
-      `Katalog rekomendasi belum dapat dimuat (HTTP ${res.status}).`,
+      "Katalog rekomendasi belum dapat dimuat.",
       res.status >= 400 && res.status < 500 ? "validation" : "server",
     );
   }

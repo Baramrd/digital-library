@@ -40,7 +40,7 @@ function RecommendationCardContent({ book }: { book: CatalogBook }) {
         author={book.author}
         genres={book.genres}
         size="md"
-        className="w-full"
+        className="w-full sm:w-full"
       />
       <div className="flex min-w-0 flex-1 flex-col justify-between gap-1.5">
         <div className="flex min-w-0 flex-col gap-0.5">

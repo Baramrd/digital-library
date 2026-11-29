@@ -54,7 +54,7 @@ export function QuickTopicChips({
           disabled={disabled}
           onClick={() => onSelectChip(chip.query)}
           className={cn(
-            "min-h-10 rounded-lg border border-input bg-card px-3 py-1.5 text-left text-xs font-medium text-foreground transition-colors hover:border-primary hover:bg-primary hover:text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-8",
+            "min-h-11 min-w-11 rounded-lg border border-input bg-card px-3 py-1.5 text-left text-xs font-medium text-foreground transition-colors hover:border-primary hover:bg-primary hover:text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-8 sm:min-w-0",
             isBoolean && "font-mono",
             CEDAR_FOCUS_RING,
           )}
@@ -180,7 +180,7 @@ function SearchSettingsPopover({
                   variant="outline"
                   size="sm"
                   className={cn(
-                    "min-h-11 border-input px-3 sm:min-h-8 aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground",
+                    "min-h-11 min-w-11 border-input px-3 sm:min-h-8 sm:min-w-0 aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground",
                     CEDAR_FOCUS_RING,
                   )}
                 >
@@ -306,7 +306,7 @@ export function SearchBar({
             type="submit"
             disabled={isLoading}
             className={cn(
-              "min-h-11 px-5 font-medium sm:min-h-9",
+              "min-h-11 min-w-11 px-5 font-medium sm:min-h-9 sm:min-w-0",
               CEDAR_FOCUS_RING,
             )}
           >
