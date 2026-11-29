@@ -28,6 +28,24 @@ export interface SearchResponse {
   results: BookResult[];
 }
 
+export interface CatalogBook {
+  book_id: number;
+  title: string;
+  author: string;
+  genres: string[];
+  avg_rating: number;
+  num_ratings: number;
+  snippet: string;
+  description: string;
+  url: string;
+}
+
+export interface CatalogResponse {
+  collection_size: number;
+  vocab_size: number;
+  featured_books: CatalogBook[];
+}
+
 export type SearchErrorKind = "validation" | "server" | "network";
 
 export const API_URL =
@@ -96,4 +114,33 @@ export async function searchBooks(
   }
 
   return (await res.json()) as SearchResponse;
+}
+
+export async function fetchCatalog(
+  signal?: AbortSignal,
+): Promise<CatalogResponse> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/api/catalog`, {
+      cache: "no-store",
+      signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw err;
+    }
+    throw new SearchApiError(
+      "Tidak dapat memuat katalog rekomendasi dari server.",
+      "network",
+    );
+  }
+
+  if (!res.ok) {
+    throw new SearchApiError(
+      `Katalog rekomendasi belum dapat dimuat (HTTP ${res.status}).`,
+      res.status >= 400 && res.status < 500 ? "validation" : "server",
+    );
+  }
+
+  return (await res.json()) as CatalogResponse;
 }

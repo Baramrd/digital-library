@@ -1,20 +1,31 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import { BookCard } from "@/components/BookCard";
+import { RecommendationShelf } from "@/components/RecommendationShelf";
+import { TerasFooter } from "@/components/TerasFooter";
+import { TerasHeader } from "@/components/TerasHeader";
 import {
+  fetchCatalog,
   NETWORK_ERROR_MESSAGE,
   SearchApiError,
   searchBooks,
 } from "@/lib/api";
 import type {
+  CatalogResponse,
   SearchErrorKind,
   SearchMethod,
   SearchResponse,
   TopK,
 } from "@/lib/api";
+import {
+  CEDAR_FOCUS_RING,
+  DEFAULT_COLLECTION_SIZE,
+  DEFAULT_VOCAB_SIZE,
+} from "@/lib/searchConfig";
+import { cn } from "@/lib/utils";
 
 const METHOD_OPTIONS: { value: SearchMethod; label: string }[] = [
   { value: "vsm", label: "VSM (TF-IDF + Cosine)" },
@@ -297,7 +308,40 @@ export function SearchClient() {
   const [lastSearchedQuery, setLastSearchedQuery] = useState<string | null>(
     null,
   );
+  const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
+  const [catalogStatus, setCatalogStatus] = useState<
+    "loading" | "ready" | "error"
+  >("loading");
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchCatalog(controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setCatalog(data);
+          setCatalogStatus("ready");
+        }
+      })
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
+        }
+        if (!controller.signal.aborted) {
+          setCatalogStatus("error");
+        }
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [catalogAttempt]);
+
+  const handleRetryCatalog = useCallback(() => {
+    setCatalogStatus("loading");
+    setCatalogAttempt((prev) => prev + 1);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -372,112 +416,177 @@ export function SearchClient() {
     }
   }
 
+  const handleResetToDiscovery = useCallback(() => {
+    abortRef.current?.abort();
+    setQuery("");
+    setResponse(null);
+    setLastSearchedQuery(null);
+    setIsLoading(false);
+    setError(null);
+  }, []);
+
+  const collectionSize = catalog?.collection_size ?? DEFAULT_COLLECTION_SIZE;
+  const vocabSize = catalog?.vocab_size ?? DEFAULT_VOCAB_SIZE;
+  const isDiscoveryActive =
+    !isLoading && response === null && error === null;
+
   const activePresets =
     method === "boolean" ? BOOLEAN_QUERY_PRESETS : NATURAL_QUERY_PRESETS;
 
   return (
-    <main className="min-h-screen bg-zinc-50 px-4 py-8 text-zinc-900 sm:px-6">
-      <div className="mx-auto max-w-4xl space-y-6">
-        <header className="space-y-1.5">
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 sm:text-3xl">
-            Pencarian Perpustakaan Digital
-          </h1>
-          <p className="text-sm text-zinc-600">
-            Bandingkan hasil pencarian koleksi buku digital menggunakan Vector
-            Space Model (TF-IDF + Cosine Similarity), Okapi BM25, dan Boolean
-            Retrieval.
-          </p>
-        </header>
+    <div className="flex min-h-screen flex-col bg-background font-sans text-foreground">
+      <a
+        href="#main-content"
+        className={cn(
+          "sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:border focus:border-border focus:bg-card focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-foreground focus:shadow-lg",
+          CEDAR_FOCUS_RING,
+        )}
+      >
+        Langsung ke konten utama
+      </a>
 
-        <section className="rounded-xl border border-zinc-200 bg-white p-5 shadow-xs">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label
-                htmlFor="search-query"
-                className="block text-sm font-medium text-zinc-800"
-              >
-                Query Pencarian
-              </label>
-              <div className="mt-1.5 flex flex-col gap-2.5 sm:flex-row">
-                <input
-                  id="search-query"
-                  type="text"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder={
-                    method === "boolean"
-                      ? "Contoh: (dystopian OR totalitarian) AND NOT fiction"
-                      : "Contoh: wizard magic school fantasy"
-                  }
-                  className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="shrink-0 rounded-lg bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-60"
+      <TerasHeader
+        collectionSize={collectionSize}
+        vocabSize={vocabSize}
+        isDiscoveryActive={isDiscoveryActive}
+        onResetToDiscovery={handleResetToDiscovery}
+      />
+
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 focus:outline-none sm:px-8 sm:py-10"
+      >
+        {isDiscoveryActive && (
+          <section
+            aria-label="Pengantar TerasBuku"
+            className="mb-8 flex max-w-2xl flex-col gap-2"
+          >
+            <h1 className="font-serif text-4xl font-semibold leading-[1.1] tracking-tight text-balance text-foreground sm:text-5xl">
+              Temukan bacaan berikutnya.
+            </h1>
+            <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
+              Jelajahi{" "}
+              <span className="tabular-nums">
+                {collectionSize.toLocaleString("id-ID")}
+              </span>{" "}
+              buku pilihan dari katalog Goodreads.
+            </p>
+          </section>
+        )}
+
+        <div className="space-y-6">
+          <header className="space-y-1.5">
+            <h2 className="text-2xl font-semibold tracking-tight text-zinc-900 sm:text-3xl">
+              Pencarian Perpustakaan Digital
+            </h2>
+            <p className="text-sm text-zinc-600">
+              Bandingkan hasil pencarian koleksi buku digital menggunakan Vector
+              Space Model (TF-IDF + Cosine Similarity), Okapi BM25, dan Boolean
+              Retrieval.
+            </p>
+          </header>
+
+          <section className="rounded-xl border border-zinc-200 bg-white p-5 shadow-xs">
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label
+                  htmlFor="search-query"
+                  className="block text-sm font-medium text-zinc-800"
                 >
-                  {isLoading ? "Mencari..." : "Search"}
-                </button>
+                  Query Pencarian
+                </label>
+                <div className="mt-1.5 flex flex-col gap-2.5 sm:flex-row">
+                  <input
+                    id="search-query"
+                    type="text"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder={
+                      method === "boolean"
+                        ? "Contoh: (dystopian OR totalitarian) AND NOT fiction"
+                        : "Contoh: wizard magic school fantasy"
+                    }
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="shrink-0 rounded-lg bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {isLoading ? "Mencari..." : "Search"}
+                  </button>
+                </div>
               </div>
-            </div>
 
-            <PresetChips
-              label={
-                method === "boolean"
-                  ? "Contoh Boolean Query:"
-                  : "Contoh Natural Query:"
-              }
-              presets={activePresets}
-              activeQuery={query}
-              disabled={isLoading}
-              onSelect={handlePresetClick}
-            />
-
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-              <OptionGroup
-                label="Metode Pencarian:"
-                ariaLabel="Pilihan metode pencarian"
-                options={METHOD_OPTIONS}
-                value={method}
-                onChange={(nextMethod) => applySearchOptions(nextMethod, topK)}
+              <PresetChips
+                label={
+                  method === "boolean"
+                    ? "Contoh Boolean Query:"
+                    : "Contoh Natural Query:"
+                }
+                presets={activePresets}
+                activeQuery={query}
+                disabled={isLoading}
+                onSelect={handlePresetClick}
               />
-              <OptionGroup
-                label="Jumlah Hasil:"
-                ariaLabel="Pilihan jumlah hasil Top-k"
-                options={TOP_K_OPTIONS}
-                value={topK}
-                onChange={(nextK) => applySearchOptions(method, nextK)}
-              />
-            </div>
 
-            {method === "boolean" && (
-              <p className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-700">
-                <span className="font-semibold text-slate-900">
-                  Catatan Boolean Retrieval:
-                </span>{" "}
-                Metode ini menghasilkan{" "}
-                <span className="font-medium">Binary Match</span> tanpa skor
-                kemiripan dan tanpa pemeringkatan relevansi. Hasil diurutkan
-                berdasarkan ID buku menaik, pilihan Top-5/Top-10 hanya membatasi
-                jumlah tampilan, dan operator{" "}
-                <code className="font-mono">AND</code>,{" "}
-                <code className="font-mono">OR</code>,{" "}
-                <code className="font-mono">NOT</code> bersifat tidak peka huruf
-                besar/kecil dengan urutan prioritas{" "}
-                <code className="font-mono">NOT &gt; AND &gt; OR</code> serta
-                pengelompokan <code className="font-mono">(...)</code>.
-              </p>
-            )}
-          </form>
-        </section>
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                <OptionGroup
+                  label="Metode Pencarian:"
+                  ariaLabel="Pilihan metode pencarian"
+                  options={METHOD_OPTIONS}
+                  value={method}
+                  onChange={(nextMethod) => applySearchOptions(nextMethod, topK)}
+                />
+                <OptionGroup
+                  label="Jumlah Hasil:"
+                  ariaLabel="Pilihan jumlah hasil Top-k"
+                  options={TOP_K_OPTIONS}
+                  value={topK}
+                  onChange={(nextK) => applySearchOptions(method, nextK)}
+                />
+              </div>
 
-        <SearchResultsSection
-          isLoading={isLoading}
-          error={error}
-          response={response}
-          onRetry={handleRetry}
-        />
-      </div>
-    </main>
+              {method === "boolean" && (
+                <p className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-700">
+                  <span className="font-semibold text-slate-900">
+                    Catatan Boolean Retrieval:
+                  </span>{" "}
+                  Metode ini menghasilkan{" "}
+                  <span className="font-medium">Binary Match</span> tanpa skor
+                  kemiripan dan tanpa pemeringkatan relevansi. Hasil diurutkan
+                  berdasarkan ID buku menaik, pilihan Top-5/Top-10 hanya
+                  membatasi jumlah tampilan, dan operator{" "}
+                  <code className="font-mono">AND</code>,{" "}
+                  <code className="font-mono">OR</code>,{" "}
+                  <code className="font-mono">NOT</code> bersifat tidak peka
+                  huruf besar/kecil dengan urutan prioritas{" "}
+                  <code className="font-mono">NOT &gt; AND &gt; OR</code> serta
+                  pengelompokan <code className="font-mono">(...)</code>.
+                </p>
+              )}
+            </form>
+          </section>
+
+          <SearchResultsSection
+            isLoading={isLoading}
+            error={error}
+            response={response}
+            onRetry={handleRetry}
+          />
+        </div>
+
+        {isDiscoveryActive && (
+          <RecommendationShelf
+            status={catalogStatus}
+            books={catalog?.featured_books ?? []}
+            onRetry={handleRetryCatalog}
+          />
+        )}
+      </main>
+
+      <TerasFooter collectionSize={collectionSize} vocabSize={vocabSize} />
+    </div>
   );
 }
