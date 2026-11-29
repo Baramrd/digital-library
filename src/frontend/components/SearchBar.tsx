@@ -19,6 +19,7 @@ import {
   BOOLEAN_PLACEHOLDER,
   BOOLEAN_QUERY_CHIPS,
   CEDAR_FOCUS_RING,
+  getExampleChipsHeading,
   METHOD_FULL_LABELS,
   METHOD_OPTIONS,
   METHOD_SHORT_LABELS,
@@ -359,7 +360,7 @@ export function SearchBar({
       {showExampleChips && (
         <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
           <span className="text-xs font-medium text-muted-foreground">
-            {isBoolean ? "Contoh ekspresi Boolean:" : "Contoh query:"}
+            {getExampleChipsHeading(isBoolean)}
           </span>
           <QuickTopicChips
             chips={activeExampleChips}

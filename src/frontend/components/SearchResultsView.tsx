@@ -10,6 +10,7 @@ import type { ApiErrorKind, BookResult, SearchResponse } from "@/lib/api";
 import {
   BOOLEAN_QUERY_CHIPS,
   CEDAR_FOCUS_RING,
+  getExampleChipsHeading,
   METHOD_FULL_LABELS,
   NATURAL_QUERY_CHIPS,
 } from "@/lib/searchConfig";
@@ -19,6 +20,8 @@ export interface SearchErrorState {
   kind: Exclude<ApiErrorKind, "validation">;
   message: string;
 }
+
+const BACK_TO_HOME_LABEL = "Kembali ke Beranda";
 
 const ERROR_TITLES: Record<SearchErrorState["kind"], string> = {
   network: "Gagal terhubung ke layanan pencarian",
@@ -85,7 +88,7 @@ export function BackToDiscoveryButton({ onClick }: { onClick: () => void }) {
       )}
     >
       <ArrowLeft className="size-3.5" aria-hidden="true" />
-      <span>Kembali ke Beranda</span>
+      <span>{BACK_TO_HOME_LABEL}</span>
     </button>
   );
 }
@@ -114,7 +117,7 @@ export function ArchiveStateCard({
       )}
     >
       <span className="text-xs font-medium text-muted-foreground">
-        {isBoolean ? "Contoh ekspresi Boolean:" : "Contoh query:"}
+        {getExampleChipsHeading(isBoolean)}
       </span>
       <QuickTopicChips
         chips={
@@ -157,7 +160,7 @@ export function ArchiveStateCard({
               )}
             >
               <ArrowLeft data-icon="inline-start" aria-hidden="true" />
-              <span>Kembali ke Beranda</span>
+              <span>{BACK_TO_HOME_LABEL}</span>
             </Button>
           </div>
           {chipsBlock}
@@ -174,7 +177,7 @@ export function ArchiveStateCard({
               className={cn("min-h-11 sm:min-h-9", CEDAR_FOCUS_RING)}
             >
               <ArrowLeft data-icon="inline-start" aria-hidden="true" />
-              <span>Kembali ke Beranda</span>
+              <span>{BACK_TO_HOME_LABEL}</span>
             </Button>
           </div>
         </>
@@ -280,7 +283,7 @@ export function SearchResultsView({
               )}
             >
               <ArrowLeft data-icon="inline-start" aria-hidden="true" />
-              <span>Kembali ke Beranda</span>
+              <span>{BACK_TO_HOME_LABEL}</span>
             </Button>
           </div>
         </div>
