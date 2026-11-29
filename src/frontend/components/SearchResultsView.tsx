@@ -85,7 +85,7 @@ export function BackToDiscoveryButton({ onClick }: { onClick: () => void }) {
       )}
     >
       <ArrowLeft className="size-3.5" aria-hidden="true" />
-      <span>Kembali ke Jelajah</span>
+      <span>Kembali ke Beranda</span>
     </button>
   );
 }
@@ -157,7 +157,7 @@ export function ArchiveStateCard({
               )}
             >
               <ArrowLeft data-icon="inline-start" aria-hidden="true" />
-              <span>Kembali ke Jelajah</span>
+              <span>Kembali ke Beranda</span>
             </Button>
           </div>
           {chipsBlock}
@@ -174,7 +174,7 @@ export function ArchiveStateCard({
               className={cn("min-h-11 sm:min-h-9", CEDAR_FOCUS_RING)}
             >
               <ArrowLeft data-icon="inline-start" aria-hidden="true" />
-              <span>Kembali ke Jelajah</span>
+              <span>Kembali ke Beranda</span>
             </Button>
           </div>
         </>
@@ -280,7 +280,7 @@ export function SearchResultsView({
               )}
             >
               <ArrowLeft data-icon="inline-start" aria-hidden="true" />
-              <span>Kembali ke Jelajah</span>
+              <span>Kembali ke Beranda</span>
             </Button>
           </div>
         </div>

@@ -48,20 +48,25 @@ test.describe("TerasBuku Discovery Home E2E", () => {
     const guard = attachErrorGuards(page);
     await page.goto("/", { waitUntil: "networkidle" });
 
-    await expect(page).toHaveTitle("TerasBuku — Temukan Bacaan Berikutnya");
+    await expect(page).toHaveTitle("TerasBuku — Penelusuran Koleksi Buku");
 
     const header = page.getByRole("banner");
     const brand = header.getByRole("button", { name: "TerasBuku" });
     await expect(brand).toBeVisible();
     await expect(brand.locator('[translate="no"]')).toHaveText("TerasBuku");
-    await expect(header.getByText("Katalog 9.820 Buku")).toBeVisible();
+    await expect(header.getByText(/Katalog\s+[\d.]+\s+Buku/i)).toHaveCount(0);
 
     const nav = header.getByRole("navigation", { name: "Navigasi utama" });
-    await expect(nav.getByRole("button", { name: "Jelajah" })).toBeVisible();
+    await expect(nav.getByRole("button", { name: "Beranda" })).toBeVisible();
     await expect(nav.getByRole("button", { name: "Tentang" })).toBeVisible();
 
     await expect(
-      page.getByRole("heading", { level: 1, name: "Temukan bacaan berikutnya." }),
+      page.getByRole("heading", { level: 1, name: "Penelusuran Koleksi Buku" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "Cari judul, penulis, atau topik di antara 9.820 buku berbahasa Inggris dari Goodreads.",
+      ),
     ).toBeVisible();
 
     const footer = page.getByRole("contentinfo");
@@ -92,7 +97,12 @@ test.describe("TerasBuku Discovery Home E2E", () => {
     await page.goto("/", { waitUntil: "networkidle" });
 
     const header = page.getByRole("banner");
-    await expect(header.getByText("Katalog 4.321 Buku")).toBeVisible();
+    await expect(header.getByText(/Katalog\s+[\d.]+\s+Buku/i)).toHaveCount(0);
+    await expect(
+      page.getByText(
+        "Cari judul, penulis, atau topik di antara 4.321 buku berbahasa Inggris dari Goodreads.",
+      ),
+    ).toBeVisible();
 
     await header.getByRole("button", { name: "Tentang" }).click();
 
@@ -473,9 +483,14 @@ test.describe("TerasBuku Discovery Home E2E", () => {
     ).toBeVisible();
     await expect(page.locator("main [role='alert']")).toHaveCount(0);
 
-    // Fallback collection size remains visible
+    // Fallback collection size remains visible in hero & footer; header stays clean
     await expect(
-      page.getByRole("banner").getByText("Katalog 9.820 Buku"),
+      page.getByRole("banner").getByText(/Katalog\s+[\d.]+\s+Buku/i),
+    ).toHaveCount(0);
+    await expect(
+      page.getByText(
+        "Cari judul, penulis, atau topik di antara 9.820 buku berbahasa Inggris dari Goodreads.",
+      ),
     ).toBeVisible();
     await expect(
       page.getByRole("contentinfo"),
@@ -486,11 +501,11 @@ test.describe("TerasBuku Discovery Home E2E", () => {
     await page.getByRole("button", { name: "Cari", exact: true }).click();
     await expect(page.locator("ol > li")).toHaveCount(10);
 
-    // Clicking Jelajah resets search and returns to Discovery Home
-    await page.getByRole("button", { name: "Jelajah", exact: true }).click();
+    // Clicking Beranda resets search and returns to Discovery Home
+    await page.getByRole("button", { name: "Beranda", exact: true }).click();
     await expect(page.locator("ol > li")).toHaveCount(0);
     await expect(
-      page.getByRole("heading", { level: 1, name: "Temukan bacaan berikutnya." }),
+      page.getByRole("heading", { level: 1, name: "Penelusuran Koleksi Buku" }),
     ).toBeVisible();
 
     // Recover from HTTP 500 -> real 5 books
@@ -536,7 +551,7 @@ test.describe("TerasBuku Discovery Home E2E", () => {
 
     const header = page.getByRole("banner");
     await expect(header.getByRole("button", { name: "TerasBuku" })).toBeVisible();
-    await expect(header.getByText("Katalog 9.820 Buku")).toBeHidden();
+    await expect(header.getByText(/Katalog\s+[\d.]+\s+Buku/i)).toHaveCount(0);
 
     const shelf = page.getByRole("region", { name: "Meja Rekomendasi" });
     const cards = shelf.locator('[data-slot="recommendation-card"]');
