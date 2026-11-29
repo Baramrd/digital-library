@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 const NATURAL_PRESETS = [
   "wizard magic school fantasy",
@@ -12,8 +12,6 @@ const NATURAL_PRESETS = [
 const BOOLEAN_PRESETS = [
   "(wizard OR magic) AND school AND fantasy",
   "(dystopian OR totalitarian) AND NOT fiction",
-  "(holocaust OR nazi) AND survival AND NOT fiction",
-  "(finance OR wealth OR investing) AND money",
   "detective AND murder AND (london OR mystery)",
 ] as const;
 
@@ -58,40 +56,133 @@ function assertCleanConsole(guard: ConsoleGuard) {
   expect(guard.unexpectedConsoleErrors).toEqual([]);
 }
 
-function getPresetGroup(page: Page): Locator {
-  return page.getByRole("group", { name: "Contoh query cepat" });
-}
-
 async function gotoHome(page: Page) {
   await page.goto("/", { waitUntil: "networkidle" });
   await expect(
-    page.getByRole("heading", { name: "Pencarian Perpustakaan Digital" }),
+    page.getByRole("heading", { level: 1, name: "Temukan bacaan berikutnya." }),
   ).toBeVisible();
 }
 
-async function runNaturalPreset(page: Page, preset: string) {
-  await getPresetGroup(page).getByRole("button", { name: preset, exact: true }).click();
-  await expect(page.locator("ol > li")).toHaveCount(10);
-}
-
-test.describe("Digital Library Search E2E", () => {
-  test("renders initial Natural presets, loading indicator, VSM results, highlights, and Goodreads link", async ({
+test.describe("TerasBuku Search Popover & Results E2E", () => {
+  test("Slice 1: unified SearchBar, instant-apply Popover without closing, and Boolean Discovery ergonomics", async ({
     page,
   }) => {
     const guard = attachErrorGuards(page);
     await gotoHome(page);
 
-    await expect(
-      page.getByRole("heading", { name: "Pencarian Perpustakaan Digital" }),
-    ).toBeVisible();
-    await expect(page.getByText("Contoh Natural Query:")).toBeVisible();
+    const searchRequests: string[] = [];
+    page.on("request", (req) => {
+      if (req.url().includes("/api/search")) {
+        searchRequests.push(req.url());
+      }
+    });
 
-    const presetGroup = getPresetGroup(page);
+    const input = page.getByRole("textbox", {
+      name: "Cari buku dalam bahasa Inggris",
+    });
+    await expect(input).toBeVisible();
+    await expect(input).toHaveAttribute(
+      "placeholder",
+      "Cari judul, penulis, atau tema (dalam bahasa Inggris)…",
+    );
+    await expect(
+      page.getByRole("button", { name: "Cari", exact: true }),
+    ).toBeVisible();
+
+    // 5 Natural presets under "Coba cari:"
+    await expect(page.getByText("Coba cari:")).toBeVisible();
     for (const preset of NATURAL_PRESETS) {
       await expect(
-        presetGroup.getByRole("button", { name: preset, exact: true }),
+        page.getByRole("button", { name: preset, exact: true }),
       ).toBeVisible();
     }
+
+    // Default popover trigger is neutral VSM · Top-10
+    const trigger = page.getByRole("button", {
+      name: /Setelan pencarian aktif: VSM \(TF-IDF\), Top-10/,
+    });
+    await expect(trigger).toBeVisible();
+    await expect(trigger).toContainText("VSM · Top-10");
+    await expect(trigger).not.toHaveClass(/border-primary/);
+
+    // Open popover, select BM25 + Top-5 -> instant apply & stays open, no /api/search call on Discovery Home
+    await trigger.click();
+    const popover = page.getByRole("dialog", { name: "Setelan pencarian" });
+    await expect(popover).toBeVisible();
+    await expect(
+      popover.getByRole("button", { name: /Terapkan/i }),
+    ).toHaveCount(0);
+
+    await popover.getByRole("button", { name: /BM25 \(Okapi\)/ }).click();
+    await expect(popover).toBeVisible();
+    await expect(
+      page.getByRole("button", {
+        name: /Setelan pencarian aktif: BM25 \(Okapi\), Top-10/,
+      }),
+    ).toContainText("BM25 · Top-10");
+
+    await popover.getByRole("button", { name: "Top-5", exact: true }).click();
+    await expect(popover).toBeVisible();
+
+    const cedarTrigger = page.getByRole("button", {
+      name: /Setelan pencarian aktif: BM25 \(Okapi\), Top-5/,
+    });
+    await expect(cedarTrigger).toContainText("BM25 · Top-5");
+    await expect(cedarTrigger).toHaveClass(/border-primary/);
+
+    // Switch to Boolean inside still-open popover
+    await popover.getByRole("button", { name: /Boolean \(Logika\)/ }).click();
+    await expect(popover).toBeVisible();
+    await expect(
+      page.getByRole("button", {
+        name: /Setelan pencarian aktif: Boolean \(Logika\), Top-5/,
+      }),
+    ).toContainText("Boolean · Top-5");
+
+    // Close popover with Escape, then verify clicking outside also closes it
+    await page.keyboard.press("Escape");
+    await expect(popover).toBeHidden();
+
+    await page
+      .getByRole("button", {
+        name: /Setelan pencarian aktif: Boolean \(Logika\), Top-5/,
+      })
+      .click();
+    await expect(popover).toBeVisible();
+    await page
+      .getByRole("heading", { level: 1, name: "Temukan bacaan berikutnya." })
+      .click();
+    await expect(popover).toBeHidden();
+
+    // Boolean placeholder, 1-line guide, and exact 3 Boolean chips
+    await expect(input).toHaveAttribute(
+      "placeholder",
+      "Tulis ekspresi Boolean, mis. (wizard OR magic) AND fantasy…",
+    );
+    await expect(page.getByText(/AND · OR · NOT · \(\.\.\.\)/)).toBeVisible();
+    await expect(page.getByText(/NOT > AND > OR/)).toBeVisible();
+    await expect(page.getByText("Contoh ekspresi Boolean:")).toBeVisible();
+    for (const preset of BOOLEAN_PRESETS) {
+      await expect(
+        page.getByRole("button", { name: preset, exact: true }),
+      ).toBeVisible();
+    }
+    await expect(
+      page.getByRole("button", { name: NATURAL_PRESETS[0], exact: true }),
+    ).toHaveCount(0);
+
+    // Still on Discovery Home, no search API calls fired
+    expect(searchRequests).toEqual([]);
+    expect(new URL(page.url()).searchParams.get("q")).toBeNull();
+
+    assertCleanConsole(guard);
+  });
+
+  test("Slice 2: Compact Search State, 2-column ResultCard, full snippet & title marks, clear button, and reset preserving settings", async ({
+    page,
+  }) => {
+    const guard = attachErrorGuards(page);
+    await gotoHome(page);
 
     let releaseSearch!: () => void;
     const searchGate = new Promise<void>((resolve) => {
@@ -113,18 +204,22 @@ test.describe("Digital Library Search E2E", () => {
       markContinued();
     });
 
-    await presetGroup
-      .getByRole("button", { name: NATURAL_PRESETS[0], exact: true })
-      .click();
+    await page.getByRole("button", { name: NATURAL_PRESETS[0], exact: true }).click();
     await intercepted;
 
-    await expect(page.locator("#search-query")).toHaveValue(NATURAL_PRESETS[0]);
-    const loadingButton = page.getByRole("button", { name: "Mencari..." });
+    // Immediately enters Compact Search State while loading
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Temukan bacaan berikutnya." }),
+    ).toBeHidden();
+    await expect(page.getByText("Coba cari:")).toBeHidden();
+    await expect(
+      page.getByRole("region", { name: "Meja Rekomendasi" }),
+    ).toBeHidden();
+
+    const loadingButton = page.getByRole("button", { name: "Mencari…" });
     await expect(loadingButton).toBeVisible();
     await expect(loadingButton).toBeDisabled();
-    await expect(
-      page.getByRole("status").filter({ hasText: "Mencari buku yang relevan..." }),
-    ).toBeVisible();
+    await expect(page.locator('[data-slot="result-skeleton"]')).toHaveCount(4);
 
     releaseSearch();
     await continued;
@@ -132,267 +227,374 @@ test.describe("Digital Library Search E2E", () => {
 
     const vsmCards = page.locator("ol > li");
     await expect(vsmCards).toHaveCount(10);
+    await expect(page.locator('[data-slot="result-skeleton"]')).toHaveCount(0);
 
-    const summary = page.locator("p").filter({ hasText: "Menampilkan" });
-    await expect(summary).toContainText(/Menampilkan\s+10\s+dari\s+3\.304\s+buku cocok/);
-    await expect(summary).toContainText(/9\.820 buku/);
+    // Exact Spec §2 ranked summary + Kembali ke Jelajah
+    await expect(
+      page.getByText(/Menampilkan\s+10\s+teratas dari\s+3\.304\s+buku relevan\s*·\s*VSM \(TF-IDF\)/),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Kembali ke Jelajah" }),
+    ).toBeVisible();
 
+    // First ResultCard (#7809) assertions
     const firstCard = vsmCards.first();
-    await expect(firstCard).toContainText(/Peringkat #1/);
-    await expect(firstCard).toContainText(/ID Buku #7809/);
-    await expect(firstCard).toContainText(/Skor Kemiripan:\s*0\.3993/);
-    expect(await page.locator("ol mark").count()).toBeGreaterThan(0);
+    await expect(firstCard.locator('[data-slot="clothbound-cover"]:visible')).toHaveCount(1);
+    await expect(
+      firstCard.getByRole("button", {
+        name: "Lihat detail Wizard at Large (Magic Kingdom of Landover, #3)",
+      }),
+    ).toBeVisible();
 
+    const pill = firstCard.getByLabel("Peringkat 1");
+    await expect(pill).toHaveText("#1 · Skor 0.3993");
+    await expect(pill).toHaveAttribute("title", "Similarity Score");
+
+    // Title <mark> & Noto Serif heading
+    const titleHeading = firstCard.locator("h3");
+    await expect(titleHeading).toContainText("Wizard at Large (Magic Kingdom of Landover, #3)");
+    const titleMarks = await titleHeading.locator("mark").allInnerTexts();
+    expect(titleMarks).toEqual(["Wizard", "Magic"]);
+
+    await expect(firstCard).toContainText("Terry Brooks");
+    await expect(firstCard).toContainText("3.85");
+    await expect(firstCard).toContainText("16.314 ulasan");
+
+    // Max 3 non-clickable genre badges + "+4"
+    const genreBadges = firstCard.locator('[data-slot="badge"]');
+    await expect(genreBadges).toHaveText([
+      "Fantasy",
+      "Fiction",
+      "Science Fiction Fantasy",
+      "+4",
+    ]);
+    await expect(firstCard.locator('button[data-slot="badge"], a[data-slot="badge"]')).toHaveCount(0);
+
+    // Full snippet without line-clamp-2 and highlighted marks
+    const snippetEl = firstCard.locator('[data-slot="result-snippet"]');
+    await expect(snippetEl).toContainText("magic dust of his spell and suddenly...");
+    await expect(snippetEl).not.toHaveClass(/line-clamp-2/);
+    const snippetMarks = await snippetEl.locator("mark").allInnerTexts();
+    expect(snippetMarks.map((m) => m.toLowerCase())).toEqual([
+      "wizard",
+      "wizard",
+      "magic",
+    ]);
+    await expect(snippetEl.locator("mark").first()).toHaveCSS(
+      "background-color",
+      "rgb(245, 225, 200)",
+    );
+    await expect(snippetEl.locator("mark").first()).toHaveCSS(
+      "color",
+      "rgb(27, 28, 30)",
+    );
+
+    // No ID Buku # on card surface, always-visible Lihat detail + Buka di Goodreads
+    await expect(firstCard).not.toContainText(/ID Buku #/);
+    await expect(
+      firstCard.getByRole("button", { name: "Lihat detail", exact: true }),
+    ).toBeVisible();
     const goodreadsHref = await firstCard
-      .getByRole("link", { name: "Lihat di Goodreads" })
+      .getByRole("link", { name: "Buka di Goodreads" })
       .getAttribute("href");
     expect(goodreadsHref).toMatch(/^https:\/\//);
 
-    assertCleanConsole(guard);
-  });
+    // Verify clear × clears & refocuses input WITHOUT leaving results view
+    const clearButton = page.getByRole("button", { name: "Hapus query" });
+    await expect(clearButton).toBeVisible();
+    await clearButton.click();
+    const input = page.getByRole("textbox", {
+      name: "Cari buku dalam bahasa Inggris",
+    });
+    await expect(input).toHaveValue("");
+    await expect(input).toBeFocused();
+    await expect(vsmCards).toHaveCount(10);
 
-  test("toggles Top-5/Top-10 and expands/collapses full book description", async ({
-    page,
-  }) => {
-    const guard = attachErrorGuards(page);
-    await gotoHome(page);
-    await runNaturalPreset(page, NATURAL_PRESETS[0]);
-
-    const vsmCards = page.locator("ol > li");
-    const summary = page.locator("p").filter({ hasText: "Menampilkan" });
-
-    await page.getByRole("button", { name: "Top-5", exact: true }).click();
+    // Switch to BM25 · Top-5 while in search view, then verify reset preserves BM25 · Top-5
+    await page
+      .getByRole("button", { name: /Setelan pencarian aktif:/ })
+      .click();
+    const popover = page.getByRole("dialog", { name: "Setelan pencarian" });
+    await popover.getByRole("button", { name: /BM25 \(Okapi\)/ }).click();
+    await popover.getByRole("button", { name: "Top-5", exact: true }).click();
+    await page.keyboard.press("Escape");
     await expect(vsmCards).toHaveCount(5);
-    await expect(summary).toContainText(/Menampilkan\s+5\s+dari\s+3\.304\s+buku cocok/);
 
-    await page.getByRole("button", { name: "Top-10", exact: true }).click();
-    await expect(vsmCards).toHaveCount(10);
+    // Reset via ← Kembali ke Jelajah
+    await page.getByRole("button", { name: "Kembali ke Jelajah" }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Temukan bacaan berikutnya." }),
+    ).toBeVisible();
+    await expect(page.getByRole("region", { name: "Meja Rekomendasi" })).toBeVisible();
+    await expect(vsmCards).toHaveCount(0);
+    await expect(input).toHaveValue("");
+    await expect(
+      page.getByRole("button", {
+        name: /Setelan pencarian aktif: BM25 \(Okapi\), Top-5/,
+      }),
+    ).toContainText("BM25 · Top-5");
+    expect(new URL(page.url()).searchParams.get("q")).toBeNull();
 
-    const firstCard = vsmCards.first();
-    const firstDescription = firstCard.locator('p[id^="book-description-"]');
-    const collapsedText = await firstDescription.innerText();
+    // Reset via Jelajah & TerasBuku also preserve BM25 · Top-5
+    await page.getByRole("button", { name: NATURAL_PRESETS[0], exact: true }).click();
+    await expect(vsmCards).toHaveCount(5);
+    await page.getByRole("banner").getByRole("button", { name: "Jelajah" }).click();
+    await expect(vsmCards).toHaveCount(0);
+    await expect(
+      page.getByRole("button", {
+        name: /Setelan pencarian aktif: BM25 \(Okapi\), Top-5/,
+      }),
+    ).toContainText("BM25 · Top-5");
 
-    await firstCard.getByRole("button", { name: "Lihat deskripsi lengkap" }).click();
-    const collapseButton = firstCard.getByRole("button", {
-      name: "Tutup deskripsi lengkap",
-    });
-    await expect(collapseButton).toBeVisible();
-    await expect(collapseButton).toHaveAttribute("aria-expanded", "true");
-
-    const expandedText = await firstDescription.innerText();
-    expect(expandedText.length).toBeGreaterThan(collapsedText.length);
-    await expect(page.locator("#search-query")).toHaveValue(NATURAL_PRESETS[0]);
-    await expect(vsmCards).toHaveCount(10);
-
-    await collapseButton.click();
-    const expandButton = firstCard.getByRole("button", {
-      name: "Lihat deskripsi lengkap",
-    });
-    await expect(expandButton).toBeVisible();
-    await expect(expandButton).toHaveAttribute("aria-expanded", "false");
-    await expect(firstDescription).toHaveText(collapsedText);
-
-    assertCleanConsole(guard);
-  });
-
-  test("switches to BM25 and updates ranking, scores, and stem highlights", async ({
-    page,
-  }) => {
-    const guard = attachErrorGuards(page);
-    await gotoHome(page);
-    await runNaturalPreset(page, NATURAL_PRESETS[0]);
-
-    await page.getByRole("button", { name: "BM25 (Okapi)", exact: true }).click();
-    await expect(page.getByText("Contoh Natural Query:")).toBeVisible();
-
-    const firstCard = page.locator("ol > li").first();
-    await expect(firstCard).toContainText(/ID Buku #284/);
-    await expect(firstCard).toContainText(/Skor Kemiripan:\s*17\.0851/);
-
-    const firstMarks = await firstCard.locator("mark").allInnerTexts();
-    expect(firstMarks.some((token) => /magic/i.test(token))).toBe(true);
+    await page.getByRole("button", { name: NATURAL_PRESETS[0], exact: true }).click();
+    await expect(vsmCards).toHaveCount(5);
+    await page.getByRole("banner").getByRole("button", { name: "TerasBuku" }).click();
+    await expect(vsmCards).toHaveCount(0);
+    await expect(
+      page.getByRole("button", {
+        name: /Setelan pencarian aktif: BM25 \(Okapi\), Top-5/,
+      }),
+    ).toContainText("BM25 · Top-5");
 
     assertCleanConsole(guard);
   });
 
-  test("switches to Boolean mode, shows implicit AND and Binary Match, and runs Boolean preset", async ({
+  test("Slice 3: instant-apply Popover re-queries across Top-5, BM25, and Boolean with implicit AND and Binary Match", async ({
     page,
   }) => {
     const guard = attachErrorGuards(page);
     await gotoHome(page);
-    await runNaturalPreset(page, NATURAL_PRESETS[0]);
 
-    await page.getByRole("button", { name: "Boolean Retrieval", exact: true }).click();
+    await page.getByRole("button", { name: NATURAL_PRESETS[0], exact: true }).click();
+    const rankedCards = page.locator("ol > li");
+    await expect(rankedCards).toHaveCount(10);
+
+    // Open popover while search results are active
+    await page
+      .getByRole("button", {
+        name: /Setelan pencarian aktif: VSM \(TF-IDF\), Top-10/,
+      })
+      .click();
+    const popover = page.getByRole("dialog", { name: "Setelan pencarian" });
+    await expect(popover).toBeVisible();
+
+    // Top-5 instant re-query keeping popover open
+    await popover.getByRole("button", { name: "Top-5", exact: true }).click();
+    await expect(popover).toBeVisible();
+    await expect(rankedCards).toHaveCount(5);
+    await expect(
+      page.getByText(/Menampilkan\s+5\s+teratas dari\s+3\.304\s+buku relevan\s*·\s*VSM \(TF-IDF\)/),
+    ).toBeVisible();
+
+    // Switch to BM25 inside open popover -> re-queries #284 (17.0851)
+    await popover.getByRole("button", { name: /BM25 \(Okapi\)/ }).click();
+    await expect(popover).toBeVisible();
+    const bm25First = rankedCards.first();
+    await expect(bm25First.getByLabel("Peringkat 1")).toHaveText("#1 · Skor 17.0851");
+    await expect(bm25First).toContainText("The Name of the Wind");
+    await expect(
+      page.getByText(/Menampilkan\s+5\s+teratas dari\s+3\.304\s+buku relevan\s*·\s*BM25 \(Okapi\)/),
+    ).toBeVisible();
+
+    // Switch to Boolean inside open popover -> re-queries in <ul> with Binary Match & implicit AND strip
+    await popover.getByRole("button", { name: /Boolean \(Logika\)/ }).click();
+    await expect(popover).toBeVisible();
+    await expect(
+      popover.getByText(/Mode Boolean menghasilkan Binary Match tanpa skor/i),
+    ).toBeVisible();
 
     const booleanCards = page.locator("ul > li > article");
     await expect(booleanCards).toHaveCount(5);
-    await expect(page.getByText("Contoh Boolean Query:")).toBeVisible();
-
-    const presetGroup = getPresetGroup(page);
-    for (const preset of BOOLEAN_PRESETS) {
-      await expect(
-        presetGroup.getByRole("button", { name: preset, exact: true }),
-      ).toBeVisible();
-    }
-
-    await expect(page.getByText("Catatan Boolean Retrieval:")).toBeVisible();
+    await expect(rankedCards).toHaveCount(0);
     await expect(
-      page.getByRole("status").filter({ hasText: "implisit" }),
+      page.getByText(/Menampilkan\s+5\s+dari\s+5\s+buku cocok\s*·\s*Boolean \(Binary Match\)/),
     ).toBeVisible();
     await expect(
-      booleanCards.filter({ hasText: "N/A — Binary Match" }),
-    ).toHaveCount(5);
-    await expect(booleanCards.filter({ hasText: "Peringkat #" })).toHaveCount(0);
+      page.getByText(/Kata yang berurutan tanpa operator otomatis dibaca sebagai AND\./),
+    ).toBeVisible();
 
-    await presetGroup
-      .getByRole("button", { name: BOOLEAN_PRESETS[1], exact: true })
-      .click();
-    await expect(booleanCards).toHaveCount(10);
-    await expect(page.locator("#search-query")).toHaveValue(BOOLEAN_PRESETS[1]);
-    await expect(
-      page.getByRole("status").filter({ hasText: "implisit" }),
-    ).toHaveCount(0);
-    await expect(page.locator("p").filter({ hasText: "Menampilkan" })).toContainText(
-      /Menampilkan\s+10\s+dari\s+18\s+buku cocok/,
+    const pills = booleanCards.getByText("Binary Match", { exact: true });
+    await expect(pills).toHaveCount(5);
+    await expect(pills.first()).toHaveAttribute(
+      "title",
+      "Cocok secara logika — tanpa skor & tanpa peringkat",
     );
+    await expect(booleanCards.filter({ hasText: "Skor" })).toHaveCount(0);
+
+    await page.keyboard.press("Escape");
+    await expect(popover).toBeHidden();
+
+    // Reset back to Discovery Home -> preserves Boolean · Top-5
+    await page.getByRole("button", { name: "Kembali ke Jelajah" }).click();
+    await expect(page.getByText("Contoh ekspresi Boolean:")).toBeVisible();
+    await expect(page.getByText(/AND · OR · NOT · \(\.\.\.\)/)).toBeVisible();
+
+    // Run Boolean preset -> Top-5 preserved, no implicit AND strip, no "fiction" <mark>
+    await page.getByRole("button", { name: BOOLEAN_PRESETS[1], exact: true }).click();
+    await expect(booleanCards).toHaveCount(5);
+    await expect(
+      page.getByText(/Menampilkan\s+5\s+dari\s+18\s+buku cocok\s*·\s*Boolean \(Binary Match\)/),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Kata yang berurutan tanpa operator otomatis dibaca sebagai AND\./),
+    ).toHaveCount(0);
 
     const booleanMarks = await page.locator("article mark").allInnerTexts();
     expect(booleanMarks.length).toBeGreaterThan(0);
-    expect(booleanMarks.some((token) => /^fiction$/i.test(token.trim()))).toBe(false);
+    expect(booleanMarks.some((t) => /^fiction$/i.test(t.trim()))).toBe(false);
+
+    // Switch Top-10 in popover -> shows all 10 results of 18 matches
+    await page
+      .getByRole("button", {
+        name: /Setelan pencarian aktif: Boolean \(Logika\), Top-5/,
+      })
+      .click();
+    await page
+      .getByRole("dialog", { name: "Setelan pencarian" })
+      .getByRole("button", { name: "Top-10", exact: true })
+      .click();
+    await expect(booleanCards).toHaveCount(10);
+    await expect(
+      page.getByText(/Menampilkan\s+10\s+dari\s+18\s+buku cocok\s*·\s*Boolean \(Binary Match\)/),
+    ).toBeVisible();
 
     assertCleanConsole(guard);
   });
 
-  test("rejects malformed Boolean syntax with Indonesian validation alert and no retry button", async ({
+  test("Slice 4: inline Boolean 400 error & recovery, client-side blank guard, empty preprocessing, zero matches, and offline retry", async ({
     page,
   }) => {
     const guard = attachErrorGuards(page);
     await gotoHome(page);
 
-    await page.getByRole("button", { name: "Boolean Retrieval", exact: true }).click();
-    guard.allowValidation400 = true;
+    const input = page.getByRole("textbox", {
+      name: "Cari buku dalam bahasa Inggris",
+    });
+    const submitBtn = page.getByRole("button", { name: "Cari", exact: true });
 
-    await page.locator("#search-query").fill("(dystopian AND");
-    await page.getByRole("button", { name: "Search", exact: true }).click();
+    // 1. Blank/whitespace query stays client-side without hitting /api/search
+    let searchHitCount = 0;
+    page.on("request", (req) => {
+      if (req.url().includes("/api/search")) {
+        searchHitCount += 1;
+      }
+    });
+
+    await input.fill("   ");
+    await submitBtn.click();
+    await expect(
+      page.getByRole("status").filter({ hasText: /Ketik query dalam bahasa Inggris/ }),
+    ).toBeVisible();
+    await expect(input).toBeFocused();
+    expect(searchHitCount).toBe(0);
+
+    // 2. Active Boolean search -> malformed Boolean HTTP 400 hides old results & refocuses input
+    await page
+      .getByRole("button", { name: /Setelan pencarian aktif:/ })
+      .click();
+    await page
+      .getByRole("dialog", { name: "Setelan pencarian" })
+      .getByRole("button", { name: /Boolean \(Logika\)/ })
+      .click();
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("button", { name: BOOLEAN_PRESETS[1], exact: true }).click();
+    await expect(page.locator("ul > li")).toHaveCount(10);
+
+    guard.allowValidation400 = true;
+    await input.fill("(dystopian AND");
+    await submitBtn.click();
 
     const alertBox = page.locator("main [role='alert']");
     await expect(alertBox).toBeVisible();
     guard.allowValidation400 = false;
 
-    await expect(alertBox).toContainText(/Query tidak valid/);
+    await expect(alertBox).toContainText("Periksa sintaks ekspresi Boolean");
     await expect(alertBox).toContainText(/Sintaks Boolean Query tidak valid/);
-    await expect(alertBox).toContainText(/Contoh/);
-    await expect(page.getByRole("button", { name: "Coba ulang" })).toHaveCount(0);
+    await expect(input).toHaveValue("(dystopian AND");
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(input).toBeFocused();
+    await expect(page.locator("ul > li")).toHaveCount(0);
+    await expect(page.locator("ol > li")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Coba lagi|Coba ulang/ })).toHaveCount(0);
 
-    assertCleanConsole(guard);
-  });
+    // Switching from Boolean -> VSM while syntax error is active re-runs query cleanly
+    await page
+      .getByRole("button", { name: /Setelan pencarian aktif: Boolean/ })
+      .click();
+    await page
+      .getByRole("dialog", { name: "Setelan pencarian" })
+      .getByRole("button", { name: /VSM \(TF-IDF\)/ })
+      .click();
+    await page.keyboard.press("Escape");
 
-  test("handles blank, stopword-only, Boolean NOT-stopword, and zero-match states cleanly", async ({
-    page,
-  }) => {
-    const guard = attachErrorGuards(page);
-    await gotoHome(page);
+    await expect(alertBox).toHaveCount(0);
+    await expect(page.locator("ol > li").first()).toBeVisible();
 
-    const queryInput = page.locator("#search-query");
-    const searchButton = page.getByRole("button", { name: "Search", exact: true });
-    const alertBox = page.locator("main [role='alert']");
-
-    await queryInput.fill("");
-    await Promise.all([
-      page.waitForResponse(
-        (resp) =>
-          resp.url().includes("/api/search") &&
-          new URL(resp.url()).searchParams.get("q") === "",
-      ),
-      searchButton.click(),
-    ]);
+    // 3. Empty after preprocessing ("the and of" and Boolean "NOT the") without summary row
+    await input.fill("the and of");
+    await submitBtn.click();
     await expect(
-      page.getByRole("status").filter({ hasText: "Query pencarian kosong" }),
+      page.getByRole("heading", { name: "Term tidak tersisa setelah normalisasi" }),
     ).toBeVisible();
-    await expect(alertBox).toHaveCount(0);
-    await expect(page.locator("article")).toHaveCount(0);
-
-    await queryInput.fill("the and of");
-    await Promise.all([
-      page.waitForResponse(
-        (resp) =>
-          resp.url().includes("/api/search") &&
-          new URL(resp.url()).searchParams.get("q") === "the and of",
-      ),
-      searchButton.click(),
-    ]);
-    const stopwordStatus = page
-      .getByRole("status")
-      .filter({ hasText: "Query kosong setelah normalisasi" });
-    await expect(stopwordStatus).toBeVisible();
-    await expect(stopwordStatus).toContainText(/normalisasi/i);
-    await expect(stopwordStatus).toContainText(/stopword/i);
-    await expect(alertBox).toHaveCount(0);
-    await expect(page.locator("article")).toHaveCount(0);
-
-    await page.getByRole("button", { name: "Boolean Retrieval", exact: true }).click();
-    await queryInput.fill("NOT the");
-    await Promise.all([
-      page.waitForResponse(
-        (resp) =>
-          resp.url().includes("/api/search") &&
-          new URL(resp.url()).searchParams.get("q") === "NOT the" &&
-          new URL(resp.url()).searchParams.get("method") === "boolean",
-      ),
-      searchButton.click(),
-    ]);
-    await expect(stopwordStatus).toBeVisible();
-    await expect(alertBox).toHaveCount(0);
-    await expect(page.locator("article")).toHaveCount(0);
+    await expect(page.getByText(/Menampilkan\s+0/)).toHaveCount(0);
 
     await page
-      .getByRole("button", { name: "VSM (TF-IDF + Cosine)", exact: true })
+      .getByRole("button", { name: /Setelan pencarian aktif:/ })
       .click();
-    await queryInput.fill("zzzznonexistent");
-    await searchButton.click();
+    await page
+      .getByRole("dialog", { name: "Setelan pencarian" })
+      .getByRole("button", { name: /Boolean \(Logika\)/ })
+      .click();
+    await page.keyboard.press("Escape");
 
-    const zeroMatchStatus = page
-      .getByRole("status")
-      .filter({ hasText: "Tidak ada buku yang cocok" });
-    await expect(zeroMatchStatus).toBeVisible();
-    await expect(zeroMatchStatus).toContainText(/zzzznonexistent/);
-    await expect(page.locator("p").filter({ hasText: "Menampilkan" })).toContainText(
-      /Menampilkan\s+0\s+dari\s+0\s+buku cocok/,
-    );
-    await expect(alertBox).toHaveCount(0);
-    await expect(stopwordStatus).toHaveCount(0);
+    await input.fill("NOT the");
+    await submitBtn.click();
+    await expect(
+      page.getByRole("heading", { name: "Term tidak tersisa setelah normalisasi" }),
+    ).toBeVisible();
+    await expect(page.getByText(/Menampilkan\s+0/)).toHaveCount(0);
 
-    assertCleanConsole(guard);
-  });
+    // 4. Zero-match Boolean -> "Cari dengan VSM" action switches to VSM
+    await input.fill("zzzznonexistent");
+    await submitBtn.click();
+    await expect(
+      page.getByRole("heading", {
+        name: "Belum ada buku yang cocok dengan kombinasi logika ini",
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Menampilkan\s+0\s+dari\s+0\s+buku cocok\s*·\s*Boolean/),
+    ).toBeVisible();
 
-  test("shows Indonesian offline error banner and recovers on retry", async ({
-    page,
-  }) => {
-    const guard = attachErrorGuards(page);
-    await gotoHome(page);
+    await page.getByRole("button", { name: "Cari dengan VSM" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Belum ada buku yang cocok", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Dialihkan ke VSM (operator logika Boolean diabaikan)."),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Setelan pencarian aktif: VSM/ }),
+    ).toContainText("VSM · Top-10");
 
+    // 5. Offline error card (no raw URL) + recovery via Coba lagi
     guard.allowNetworkError = true;
     await page.route("**/api/search*", (route) => route.abort("connectionrefused"));
 
-    await page.locator("#search-query").fill(NATURAL_PRESETS[0]);
-    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await input.fill(NATURAL_PRESETS[0]);
+    await submitBtn.click();
 
-    const alertBox = page.locator("main [role='alert']");
     await expect(alertBox).toBeVisible();
-    await expect(alertBox).toContainText(/Backend tidak dapat dijangkau/);
-
-    const retryButton = page.getByRole("button", { name: "Coba ulang" });
-    await expect(retryButton).toBeVisible();
+    await expect(alertBox).toContainText("Gagal terhubung ke layanan pencarian");
+    await expect(alertBox).not.toContainText("127.0.0.1");
 
     await page.unroute("**/api/search*");
     guard.allowNetworkError = false;
-    await retryButton.click();
+    await page.getByRole("button", { name: "Coba lagi" }).click();
 
-    const vsmCards = page.locator("ol > li");
-    await expect(vsmCards).toHaveCount(10);
+    await expect(page.locator("ol > li")).toHaveCount(10);
     await expect(alertBox).toHaveCount(0);
-    await expect(vsmCards.first()).toContainText(/ID Buku #7809/);
-    await expect(vsmCards.first()).toContainText(/Peringkat #1/);
 
     assertCleanConsole(guard);
   });

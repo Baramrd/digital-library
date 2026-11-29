@@ -382,11 +382,11 @@ test.describe("TerasBuku Discovery Home E2E", () => {
 
     // Search remains completely unblocked while catalog failed
     await page.locator("#search-query").fill("wizard magic school fantasy");
-    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await page.getByRole("button", { name: "Cari", exact: true }).click();
     await expect(page.locator("ol > li")).toHaveCount(10);
 
     // Clicking Jelajah resets search and returns to Discovery Home
-    await page.getByRole("button", { name: "Jelajah" }).click();
+    await page.getByRole("button", { name: "Jelajah", exact: true }).click();
     await expect(page.locator("ol > li")).toHaveCount(0);
     await expect(
       page.getByRole("heading", { level: 1, name: "Temukan bacaan berikutnya." }),
