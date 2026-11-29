@@ -251,7 +251,7 @@ test.describe("Ticket 12: Edge States, Responsive Breakpoints & WCAG 2.1 A11y", 
       page.getByRole("heading", { level: 1, name: "Penelusuran Koleksi Buku" }),
     ).toBeHidden();
     await expect(
-      page.getByRole("region", { name: "Meja Rekomendasi" }),
+      page.getByRole("region", { name: "Buku Pilihan" }),
     ).toBeHidden();
 
     const loadingBtn = page.getByRole("button", { name: "Mencari…" });
@@ -469,7 +469,7 @@ test.describe("Ticket 12: Edge States, Responsive Breakpoints & WCAG 2.1 A11y", 
     await page.keyboard.press("Escape");
 
     await page
-      .getByRole("region", { name: "Meja Rekomendasi" })
+      .getByRole("region", { name: "Buku Pilihan" })
       .locator('[data-slot="recommendation-card"]')
       .first()
       .click();
@@ -523,7 +523,7 @@ test.describe("Ticket 12: Edge States, Responsive Breakpoints & WCAG 2.1 A11y", 
     await page.keyboard.press("Escape");
 
     await page
-      .getByRole("region", { name: "Meja Rekomendasi" })
+      .getByRole("region", { name: "Buku Pilihan" })
       .locator('[data-slot="recommendation-card"]')
       .first()
       .click();
@@ -776,17 +776,17 @@ test.describe("Ticket 12: Edge States, Responsive Breakpoints & WCAG 2.1 A11y", 
     ).toBe(false);
     await page.keyboard.press("Escape");
 
-    // Return to Discovery Home for Tablet & Desktop Meja Rekomendasi checks
+    // Return to Discovery Home for Tablet & Desktop Buku Pilihan checks
     await page.getByRole("button", { name: "Beranda", exact: true }).click();
     await expect(
-      page.getByRole("region", { name: "Meja Rekomendasi" }),
+      page.getByRole("region", { name: "Buku Pilihan" }),
     ).toBeVisible();
 
-    // 2. Tablet 768x1024 (640px-1023px): header remains clean without badge, horizontal scroll-snap on Meja Rekomendasi
+    // 2. Tablet 768x1024 (640px-1023px): header remains clean without badge, horizontal scroll-snap on Buku Pilihan
     await page.setViewportSize({ width: 768, height: 1024 });
     await expect(header.getByText(/Katalog\s+[\d.]+\s+Buku/i)).toHaveCount(0);
 
-    const shelf = page.getByRole("region", { name: "Meja Rekomendasi" });
+    const shelf = page.getByRole("region", { name: "Buku Pilihan" });
     const shelfCards = shelf.locator('[data-slot="recommendation-card"]');
     await expect(shelfCards).toHaveCount(5);
 
@@ -816,7 +816,7 @@ test.describe("Ticket 12: Edge States, Responsive Breakpoints & WCAG 2.1 A11y", 
       ),
     ).toBe(false);
 
-    // 3. Desktop 1280x900 (>= 1024px): 5-column grid on Meja Rekomendasi
+    // 3. Desktop 1280x900 (>= 1024px): 5-column grid on Buku Pilihan
     await page.setViewportSize({ width: 1280, height: 900 });
     const desktopShelfMetrics = await shelfCards.first().evaluate((card) => {
       const track = card.parentElement!;

@@ -213,7 +213,7 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
     ).toBeHidden();
     await expect(page.getByText("Contoh query:")).toBeHidden();
     await expect(
-      page.getByRole("region", { name: "Meja Rekomendasi" }),
+      page.getByRole("region", { name: "Buku Pilihan" }),
     ).toBeHidden();
 
     const loadingButton = page.getByRole("button", { name: "Mencari…" });
@@ -326,7 +326,7 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Penelusuran Koleksi Buku" }),
     ).toBeVisible();
-    await expect(page.getByRole("region", { name: "Meja Rekomendasi" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Buku Pilihan" })).toBeVisible();
     await expect(bm25Cards).toHaveCount(0);
     await expect(input).toHaveValue("");
     await expect(
@@ -998,7 +998,7 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
       level: 1,
       name: "Penelusuran Koleksi Buku",
     });
-    const shelf = page.getByRole("region", { name: "Meja Rekomendasi" });
+    const shelf = page.getByRole("region", { name: "Buku Pilihan" });
     await expect(heroHeading).toBeHidden();
     await expect(shelf).toBeHidden();
 
@@ -1016,7 +1016,7 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
     await expect(alertBox).toBeVisible();
     guard.allowValidation400 = false;
 
-    // Prior results are hidden AND Hero / Meja Rekomendasi remain hidden
+    // Prior results are hidden AND Hero / Buku Pilihan remain hidden
     await expect(page.locator("ul > li")).toHaveCount(0);
     await expect(page.locator("ol > li")).toHaveCount(0);
     await expect(heroHeading).toBeHidden();

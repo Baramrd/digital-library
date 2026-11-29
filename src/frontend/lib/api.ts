@@ -138,7 +138,7 @@ export async function fetchCatalog(
 ): Promise<CatalogResponse> {
   return requestApiJson<CatalogResponse>("/api/catalog", {
     signal,
-    networkErrorMessage: "Tidak dapat memuat katalog rekomendasi dari server.",
-    serverErrorMessage: "Katalog rekomendasi belum dapat dimuat.",
+    networkErrorMessage: "Tidak dapat memuat daftar buku pilihan dari server.",
+    serverErrorMessage: "Daftar buku pilihan belum dapat dimuat.",
   });
 }
