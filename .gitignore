@@ -32,3 +32,9 @@ GLOSSARY.md
 .scratch
 .agents/
 skills-lock.json
+
+.githooks
+.github
+.mypy_cache
+scripts
+CODING_STANDARDS.md

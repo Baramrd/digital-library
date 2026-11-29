@@ -24,10 +24,33 @@ Proyek Ujian Akhir Semester (UAS) mata kuliah **Temu Kembali Informasi** — Pro
 
 ## Instalasi & Cara Menjalankan
 
+### Aplikasi Web (FastAPI + Next.js)
+
 ```bash
+# 1. Setup backend Python
 python -m venv .venv
-# Windows PowerShell:
-.\.venv\Scripts\Activate.ps1
+source .venv/bin/activate        # Windows PowerShell: .\.venv\Scripts\Activate.ps1
+pip install -r src/backend/requirements.txt
+
+# 2. Setup frontend Node.js
+npm --prefix src/frontend install
+
+# 3. Jalankan backend (:8000) dan frontend (:3000) sekaligus
+./scripts/dev.sh
+```
+
+Atau jalankan terpisah di dua terminal:
+
+```bash
+uvicorn main:app --app-dir src/backend --reload --port 8000
+npm --prefix src/frontend run dev
+```
+
+Buka `http://localhost:3000` di browser.
+
+### Notebook Eksperimen
+
+```bash
 pip install -r requirements.txt
 ```
 

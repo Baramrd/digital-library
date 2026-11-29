@@ -1,7 +1,7 @@
 import { porterStem } from "./porterStemmer";
 
 // Exact 179 NLTK English stopwords matching src/backend/ir/preprocessing.py.
-const ENGLISH_STOPWORDS: ReadonlySet<string> = new Set([
+export const ENGLISH_STOPWORDS: ReadonlySet<string> = new Set([
   "i",
   "me",
   "my",

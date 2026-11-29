@@ -1,6 +1,6 @@
 import ast
 from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 import csv
 from dataclasses import dataclass, replace
 import gzip
@@ -10,7 +10,7 @@ from pathlib import Path
 
 from ir.preprocessing import normalize_terms
 
-PostingsMap = dict[str, Sequence[list[int]]]
+PostingsMap = Mapping[str, Sequence[list[int]]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,7 +119,7 @@ def build_collection(raw_books: list[Book]) -> Collection:
         idf_t = vsm_idf[term]
         if idf_t == 0.0:
             continue
-        for book_id, tf_d in zip(book_ids, tfs):
+        for book_id, tf_d in zip(book_ids, tfs, strict=True):
             weight = tf_d * idf_t
             norm_sq[book_id] += weight * weight
 

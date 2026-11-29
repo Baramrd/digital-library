@@ -381,3 +381,155 @@ def test_full_collection_boolean_notebook_parity() -> None:
     assert implicit_data["total_matches"] == 5
     assert implicit_data["implicit_and_used"] is True
     assert [r["book_id"] for r in implicit_data["results"]] == wizard_ids
+
+
+def test_boolean_normalization_parity_for_html_entities_and_urls() -> None:
+    collection = build_collection(
+        [
+            make_book(1, "Wizard's Apprentice", "A young wizard learns magic."),
+            make_book(2, "Dragon Lore", "Ancient dragon fire."),
+        ]
+    )
+
+    with TestClient(create_app(collection=collection)) as client:
+        vsm_entity = client.get(
+            "/api/search",
+            params={"q": "Wizard&#39;s", "method": "vsm", "k": 10},
+        )
+        bool_entity = client.get(
+            "/api/search",
+            params={"q": "Wizard&#39;s", "method": "boolean", "k": 10},
+        )
+        empty_amp = client.get(
+            "/api/search",
+            params={"q": "&amp;", "method": "boolean", "k": 10},
+        )
+        empty_url = client.get(
+            "/api/search",
+            params={"q": "https://example.com/dragon", "method": "boolean", "k": 10},
+        )
+
+    assert vsm_entity.status_code == 200 and bool_entity.status_code == 200
+    assert [b["book_id"] for b in bool_entity.json()["results"]] == [
+        b["book_id"] for b in vsm_entity.json()["results"]
+    ]
+    assert bool_entity.json()["query_terms"] == ["wizard"]
+
+    for resp in (empty_amp, empty_url):
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["empty_after_preprocessing"] is True
+        assert data["total_matches"] == 0
+        assert data["results"] == []
+
+    with TestClient(create_app()) as full_client:
+        full_vsm = full_client.get(
+            "/api/search",
+            params={"q": "Wizard&#39;s", "method": "vsm", "k": 10},
+        )
+        full_bool = full_client.get(
+            "/api/search",
+            params={"q": "Wizard&#39;s", "method": "boolean", "k": 10},
+        )
+    assert full_vsm.status_code == 200 and full_bool.status_code == 200
+    assert full_bool.json()["total_matches"] == full_vsm.json()["total_matches"] == 77
+
+
+def test_boolean_stopwords_and_negated_stopwords_algebra() -> None:
+    collection = build_collection(
+        [
+            make_book(1, "The Wizard", "Wizard academy tale."),
+            make_book(2, "Lord of the Rings", "Epic ring fellowship."),
+            make_book(3, "Botanical Almanac", "Spring garden guide."),
+        ]
+    )
+
+    with TestClient(create_app(collection=collection)) as client:
+        the_wizard = client.get(
+            "/api/search",
+            params={"q": "the wizard", "method": "boolean", "k": 10},
+        )
+        lord_rings = client.get(
+            "/api/search",
+            params={"q": "lord of the rings", "method": "boolean", "k": 10},
+        )
+        explicit_the_and = client.get(
+            "/api/search",
+            params={"q": "the AND wizard", "method": "boolean", "k": 10},
+        )
+        not_the_or_wizard = client.get(
+            "/api/search",
+            params={"q": "NOT the OR wizard", "method": "boolean", "k": 10},
+        )
+        wizard_or_not_1984 = client.get(
+            "/api/search",
+            params={"q": "wizard OR NOT 1984", "method": "boolean", "k": 10},
+        )
+        wizard_and_not_the = client.get(
+            "/api/search",
+            params={"q": "wizard AND NOT the", "method": "boolean", "k": 10},
+        )
+        not_unknown_term = client.get(
+            "/api/search",
+            params={"q": "NOT zzzznonexistent", "method": "boolean", "k": 10},
+        )
+
+    assert the_wizard.status_code == 200
+    the_wizard_data = the_wizard.json()
+    assert the_wizard_data["implicit_and_used"] is False
+    assert the_wizard_data["query_terms"] == ["wizard"]
+    assert [b["book_id"] for b in the_wizard_data["results"]] == [1]
+
+    assert lord_rings.status_code == 200
+    lord_data = lord_rings.json()
+    assert lord_data["implicit_and_used"] is True
+    assert lord_data["query_terms"] == ["lord", "ring"]
+    assert [b["book_id"] for b in lord_data["results"]] == [2]
+
+    assert explicit_the_and.status_code == 200
+    explicit_data = explicit_the_and.json()
+    assert explicit_data["implicit_and_used"] is False
+    assert [b["book_id"] for b in explicit_data["results"]] == [1]
+
+    for resp in (not_the_or_wizard, wizard_or_not_1984, wizard_and_not_the):
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["empty_after_preprocessing"] is False
+        assert data["total_matches"] == 1
+        assert [b["book_id"] for b in data["results"]] == [1]
+
+    assert not_unknown_term.status_code == 200
+    unknown_data = not_unknown_term.json()
+    assert unknown_data["empty_after_preprocessing"] is False
+    assert unknown_data["total_matches"] == 3
+    assert [b["book_id"] for b in unknown_data["results"]] == [1, 2, 3]
+
+
+@pytest.mark.parametrize(
+    "bad_query",
+    [
+        "wizard && magic",
+        "wizard || magic",
+        "wizard & magic",
+        "wizard | magic",
+        "!wizard",
+        "!(wizard OR magic)",
+        "wizard ! magic",
+        "wizard AND !magic",
+        "&&",
+        "||",
+    ],
+)
+def test_boolean_symbolic_operators_return_400(bad_query: str) -> None:
+    collection = _basic_boolean_collection()
+
+    with TestClient(create_app(collection=collection)) as client:
+        resp = client.get(
+            "/api/search",
+            params={"q": bad_query, "method": "boolean", "k": 10},
+        )
+
+    assert resp.status_code == 400
+    detail = resp.json()["detail"]
+    assert "Sintaks Boolean Query tidak valid" in detail
+    assert "Contoh" in detail

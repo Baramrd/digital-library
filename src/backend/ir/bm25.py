@@ -27,7 +27,7 @@ def search_bm25(collection: Collection, query: str, k: int) -> RankedSearchResul
             continue
 
         idf_t = math.log(1.0 + (n_docs - df_t + 0.5) / (df_t + 0.5))
-        for book_id, tf_d in zip(book_ids, tfs):
+        for book_id, tf_d in zip(book_ids, tfs, strict=True):
             dl = books[book_id].doc_length
             k_d = BM25_K1 * ((1.0 - BM25_B) + BM25_B * (dl / avgdl))
             tf_part = (tf_d * (BM25_K1 + 1.0)) / (tf_d + k_d)
