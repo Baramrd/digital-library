@@ -108,10 +108,14 @@ test.describe("TerasBuku Discovery Home E2E", () => {
 
     const dialog = page.getByRole("dialog", { name: "Tentang TerasBuku" });
     await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(
+      "Koleksi buku digital dan arsitektur pencarian Information Retrieval.",
+    );
     await expect(
       dialog.getByRole("heading", { name: "1. Tentang Koleksi" }),
     ).toBeVisible();
     await expect(dialog).toContainText("4.321 Book");
+    await expect(dialog).toContainText("dari koleksi Goodreads");
     await expect(dialog).toContainText("12.345 Term unik");
     await expect(dialog).toContainText("Inverted Index");
 
@@ -713,7 +717,7 @@ test.describe("TerasBuku Discovery Home E2E", () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText("ID #12", { exact: true })).toBeVisible();
     await expect(
-      dialog.getByText("Belum memiliki label genre di katalog"),
+      dialog.getByText("Belum memiliki label genre di koleksi"),
     ).toBeVisible();
     await expect(dialog.locator("p.whitespace-pre-line")).toContainText(
       "Line one of synopsis.\nLine two of synopsis.",

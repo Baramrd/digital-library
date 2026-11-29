@@ -359,7 +359,7 @@ export function SearchBar({
       {showExampleChips && (
         <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap sm:items-center">
           <span className="text-xs font-medium text-muted-foreground">
-            {isBoolean ? "Contoh ekspresi Boolean:" : "Coba cari:"}
+            {isBoolean ? "Contoh ekspresi Boolean:" : "Contoh query:"}
           </span>
           <QuickTopicChips
             chips={activeExampleChips}

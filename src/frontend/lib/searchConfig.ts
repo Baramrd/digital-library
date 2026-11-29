@@ -85,4 +85,4 @@ export const BOOLEAN_PLACEHOLDER =
   "Tulis ekspresi Boolean, mis. (wizard OR magic) AND fantasy…";
 
 export const EMPTY_QUERY_MESSAGE =
-  "Ketik query dalam bahasa Inggris untuk mulai mencari, atau pilih topik rekomendasi di bawah.";
+  "Masukkan query pencarian dalam bahasa Inggris atau pilih salah satu contoh di bawah.";
