@@ -142,7 +142,7 @@ test.describe("TerasBuku Discovery Home E2E", () => {
     assertCleanConsole(guard);
   });
 
-  test("loads real 5-book Meja Rekomendasi from GET /api/catalog with Clothbound covers", async ({
+  test("loads real 5-book Buku Pilihan from GET /api/catalog with Clothbound covers", async ({
     page,
   }) => {
     const guard = attachErrorGuards(page);
@@ -172,11 +172,17 @@ test.describe("TerasBuku Discovery Home E2E", () => {
       expect(book.score).toBeUndefined();
     }
 
-    const shelf = page.getByRole("region", { name: "Meja Rekomendasi" });
+    const shelf = page.getByRole("region", { name: "Buku Pilihan" });
     await expect(shelf).toBeVisible();
     await expect(
-      shelf.getByRole("heading", { name: "Meja Rekomendasi" }),
+      shelf.getByRole("heading", { name: "Buku Pilihan" }),
     ).toBeVisible();
+    await expect(
+      shelf.getByText("Kurasi lima buku lintas genre dari koleksi Goodreads."),
+    ).toBeVisible();
+    await expect(
+      shelf.getByText("Pilih buku untuk membaca sinopsis lengkap"),
+    ).toHaveCount(0);
 
     const cards = shelf.locator('[data-slot="recommendation-card"]');
     await expect(cards).toHaveCount(5);
@@ -307,7 +313,7 @@ test.describe("TerasBuku Discovery Home E2E", () => {
 
     await page.goto("/", { waitUntil: "networkidle" });
 
-    const shelf = page.getByRole("region", { name: "Meja Rekomendasi" });
+    const shelf = page.getByRole("region", { name: "Buku Pilihan" });
     const covers = shelf.locator('[data-slot="clothbound-cover"]');
     await expect(covers).toHaveCount(5);
 
@@ -409,7 +415,7 @@ test.describe("TerasBuku Discovery Home E2E", () => {
 
     await page.goto("/", { waitUntil: "networkidle" });
 
-    const shelf = page.getByRole("region", { name: "Meja Rekomendasi" });
+    const shelf = page.getByRole("region", { name: "Buku Pilihan" });
     const covers = shelf.locator('[data-slot="clothbound-cover"]');
     await expect(covers).toHaveCount(5);
 
@@ -463,7 +469,7 @@ test.describe("TerasBuku Discovery Home E2E", () => {
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await intercepted;
 
-    const shelf = page.getByRole("region", { name: "Meja Rekomendasi" });
+    const shelf = page.getByRole("region", { name: "Buku Pilihan" });
     const skeletons = shelf.locator('[data-slot="recommendation-skeleton"]');
     await expect(skeletons).toHaveCount(5);
     await expect(skeletons.first().locator(".teras-skeleton").first()).toHaveCSS(
@@ -474,7 +480,7 @@ test.describe("TerasBuku Discovery Home E2E", () => {
     releaseCatalog();
 
     await expect(
-      shelf.getByText("Rekomendasi pilihan belum dapat dimuat"),
+      shelf.getByText("Daftar buku pilihan belum dapat dimuat"),
     ).toBeVisible();
     await expect(
       shelf.getByText(
@@ -512,7 +518,7 @@ test.describe("TerasBuku Discovery Home E2E", () => {
     await page.unroute("**/api/catalog");
     guard.allowCatalogError = false;
     await shelf
-      .getByRole("button", { name: "Muat ulang rekomendasi" })
+      .getByRole("button", { name: "Muat ulang" })
       .click();
 
     await expect(
@@ -520,20 +526,20 @@ test.describe("TerasBuku Discovery Home E2E", () => {
     ).toHaveCount(5);
     await expect(shelf).toContainText("Harry Potter and the Deathly Hallows");
 
-    // Also verify network abort recovery via Muat ulang rekomendasi
+    // Also verify network abort recovery via Muat ulang
     guard.allowCatalogError = true;
     await page.route("**/api/catalog", (route) =>
       route.abort("connectionrefused"),
     );
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(
-      shelf.getByRole("button", { name: "Muat ulang rekomendasi" }),
+      shelf.getByRole("button", { name: "Muat ulang" }),
     ).toBeVisible();
 
     await page.unroute("**/api/catalog");
     guard.allowCatalogError = false;
     await shelf
-      .getByRole("button", { name: "Muat ulang rekomendasi" })
+      .getByRole("button", { name: "Muat ulang" })
       .click();
     await expect(
       shelf.locator('[data-slot="recommendation-card"]'),
@@ -553,7 +559,7 @@ test.describe("TerasBuku Discovery Home E2E", () => {
     await expect(header.getByRole("button", { name: "TerasBuku" })).toBeVisible();
     await expect(header.getByText(/Katalog\s+[\d.]+\s+Buku/i)).toHaveCount(0);
 
-    const shelf = page.getByRole("region", { name: "Meja Rekomendasi" });
+    const shelf = page.getByRole("region", { name: "Buku Pilihan" });
     const cards = shelf.locator('[data-slot="recommendation-card"]');
     await expect(cards).toHaveCount(5);
 
@@ -598,13 +604,13 @@ test.describe("TerasBuku Discovery Home E2E", () => {
     assertCleanConsole(guard);
   });
 
-  test("opens catalog BookDetailDrawer from Meja Rekomendasi without IR pill, nav, or marks, and restores focus on Escape", async ({
+  test("opens catalog BookDetailDrawer from Buku Pilihan without IR pill, nav, or marks, and restores focus on Escape", async ({
     page,
   }) => {
     const guard = attachErrorGuards(page);
     await page.goto("/", { waitUntil: "networkidle" });
 
-    const shelf = page.getByRole("region", { name: "Meja Rekomendasi" });
+    const shelf = page.getByRole("region", { name: "Buku Pilihan" });
     const firstCard = shelf.locator('[data-slot="recommendation-card"]').nth(0);
     await expect(firstCard).toBeVisible();
 
@@ -653,7 +659,7 @@ test.describe("TerasBuku Discovery Home E2E", () => {
     await expect(goodreadsLink).toHaveAttribute("target", "_blank");
     await expect(goodreadsLink).toHaveAttribute("href", /^https:\/\//);
 
-    // Escape closes drawer and restores focus to the Meja Rekomendasi card
+    // Escape closes drawer and restores focus to the Buku Pilihan card
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(firstCard).toBeFocused();
@@ -703,7 +709,7 @@ test.describe("TerasBuku Discovery Home E2E", () => {
 
     await page.goto("/", { waitUntil: "networkidle" });
 
-    const shelf = page.getByRole("region", { name: "Meja Rekomendasi" });
+    const shelf = page.getByRole("region", { name: "Buku Pilihan" });
     const card = shelf.locator('[data-slot="recommendation-card"]').first();
     await card.click();
 
