@@ -210,7 +210,7 @@ test.describe("Ticket 12: Edge States, Responsive Breakpoints & WCAG 2.1 A11y", 
     await expect(inlineNotice).toBeVisible();
     await expect(inlineNotice).toHaveAttribute("role", "status");
     await expect(inlineNotice).toContainText(
-      "Ketik query dalam bahasa Inggris",
+      "Masukkan query pencarian dalam bahasa Inggris atau pilih salah satu contoh di bawah.",
     );
 
     // Typing clears notice immediately

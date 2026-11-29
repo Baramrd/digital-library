@@ -114,7 +114,7 @@ export function ArchiveStateCard({
       )}
     >
       <span className="text-xs font-medium text-muted-foreground">
-        {isBoolean ? "Contoh ekspresi Boolean:" : "Coba cari:"}
+        {isBoolean ? "Contoh ekspresi Boolean:" : "Contoh query:"}
       </span>
       <QuickTopicChips
         chips={
