@@ -34,9 +34,15 @@ def test_empty_and_stopword_queries_flag_empty_after_preprocessing_across_method
     )
 
     blank_queries = ("", "   ")
-    stopword_queries = ["the and of", "the of", "!!! ???", "1984 2025", "a x"]
-    if method in ("vsm", "bm25"):
-        stopword_queries.append("https://example.com/dragon")
+    stopword_queries = [
+        "the and of",
+        "the of",
+        "!!! ???",
+        "1984 2025",
+        "a x",
+        "https://example.com/dragon",
+        "&amp;",
+    ]
 
     with TestClient(create_app(collection=collection)) as client:
         blank_responses = [

@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import html
 import re
 from typing import NamedTuple
 
@@ -10,7 +11,20 @@ BOOLEAN_SYNTAX_EXAMPLE = (
     '"(dystopian OR totalitarian) AND NOT fiction".'
 )
 
-_BOOLEAN_TOKEN_RE = re.compile(r"\(|\)|[A-Za-z0-9_'’`-]+")
+_URL_RE = re.compile(r"https?://[^\s()]+|www\.[^\s()]+", re.IGNORECASE)
+_LEX_RE = re.compile(
+    r"""
+    (?P<WS>\s+)
+    | (?P<LPAREN>\()
+    | (?P<RPAREN>\))
+    | (?P<SYMBOL_OP>&&|\|\||[|~])
+    | (?P<AMP>&)
+    | (?P<BANG>!+)
+    | (?P<WORD>[A-Za-z0-9_'’`-]+)
+    | (?P<OTHER>.)
+    """,
+    re.VERBOSE,
+)
 _OPERATORS = frozenset({"AND", "OR", "NOT"})
 
 
@@ -32,6 +46,12 @@ class BooleanSearchResult:
     query_terms: list[str]
     implicit_and_used: bool = False
     empty_after_preprocessing: bool = False
+
+
+def _syntax_error(detail: str) -> BooleanQuerySyntaxError:
+    return BooleanQuerySyntaxError(
+        f"Sintaks Boolean Query tidak valid: {detail} {BOOLEAN_SYNTAX_EXAMPLE}"
+    )
 
 
 def intersect_postings(p1: list[int], p2: list[int]) -> list[int]:
@@ -104,19 +124,55 @@ def _intersect_all(postings_lists: list[list[int]]) -> list[int]:
     return acc
 
 
+def _next_non_ws_kind(raw_tokens: list[tuple[str, str]], start: int) -> str | None:
+    for idx in range(start + 1, len(raw_tokens)):
+        if raw_tokens[idx][0] != "WS":
+            return raw_tokens[idx][0]
+    return None
+
+
 def _tokenize(query: str) -> list[_Token]:
+    cleaned = _URL_RE.sub(" ", html.unescape(str(query)))
+    raw_tokens = [
+        (match.lastgroup or "OTHER", match.group())
+        for match in _LEX_RE.finditer(cleaned)
+    ]
+
+    for kind, raw in raw_tokens:
+        if kind == "SYMBOL_OP":
+            raise _syntax_error(
+                f"simbol '{raw}' tidak didukung; gunakan operator AND, OR, atau NOT."
+            )
+
+    has_expr = any(kind in {"WORD", "LPAREN", "RPAREN"} for kind, _ in raw_tokens)
     tokens: list[_Token] = []
-    for raw in _BOOLEAN_TOKEN_RE.findall(query):
-        if raw == "(":
+    for idx, (kind, raw) in enumerate(raw_tokens):
+        if kind == "AMP":
+            if has_expr:
+                raise _syntax_error(
+                    f"simbol '{raw}' tidak didukung; gunakan operator AND, OR, atau NOT."
+                )
+            continue
+        if kind == "BANG":
+            if has_expr:
+                preceded_by_ws_or_start = idx == 0 or raw_tokens[idx - 1][0] == "WS"
+                next_kind = _next_non_ws_kind(raw_tokens, idx)
+                if preceded_by_ws_or_start or next_kind in {"WORD", "LPAREN"}:
+                    raise _syntax_error(
+                        f"simbol '{raw}' tidak didukung; gunakan operator AND, OR, atau NOT."
+                    )
+            continue
+        if kind == "LPAREN":
             tokens.append(_Token("LPAREN", raw))
-        elif raw == ")":
+        elif kind == "RPAREN":
             tokens.append(_Token("RPAREN", raw))
-        else:
+        elif kind == "WORD":
             upper = raw.upper()
             if upper in _OPERATORS:
                 tokens.append(_Token(upper, raw))
             else:
                 tokens.append(_Token("TERM", raw))
+
     return tokens
 
 
@@ -149,7 +205,6 @@ def search_boolean(collection: Collection, query: str, k: int) -> BooleanSearchR
     pos = 0
     implicit_and_used = False
     positive_terms: list[str] = []
-    has_normalized_terms = False
 
     def peek() -> _Token | None:
         return tokens[pos] if pos < len(tokens) else None
@@ -160,48 +215,52 @@ def search_boolean(collection: Collection, query: str, k: int) -> BooleanSearchR
         pos += 1
         return tok
 
-    def _syntax_error(detail: str) -> BooleanQuerySyntaxError:
-        return BooleanQuerySyntaxError(
-            f"Sintaks Boolean Query tidak valid: {detail} {BOOLEAN_SYNTAX_EXAMPLE}"
-        )
-
-    def parse_or(negated: bool = False) -> list[int]:
+    def parse_or(negated: bool = False) -> list[int] | None:
         left = parse_and(negated=negated)
         while (tok := peek()) is not None and tok.kind == "OR":
             _, raw_op = consume()
-            left = union_postings(left, parse_and(after_op=raw_op, negated=negated))
+            right = parse_and(after_op=raw_op, negated=negated)
+            if left is None:
+                left = right
+            elif right is not None:
+                left = union_postings(left, right)
         return left
 
-    def parse_and(after_op: str | None = None, negated: bool = False) -> list[int]:
+    def parse_and(after_op: str | None = None, negated: bool = False) -> list[int] | None:
         nonlocal implicit_and_used
-        operands = [parse_not(after_op=after_op, negated=negated)]
+        operands: list[list[int] | None] = [parse_not(after_op=after_op, negated=negated)]
+        had_implicit_adjacency = False
         while (tok := peek()) is not None:
             if tok.kind == "AND":
                 _, raw_op = consume()
                 operands.append(parse_not(after_op=raw_op, negated=negated))
             elif tok.kind in {"TERM", "LPAREN", "NOT"}:
-                implicit_and_used = True
+                had_implicit_adjacency = True
                 operands.append(parse_not(negated=negated))
             else:
                 break
-        return _intersect_all(operands)
+        active = [op for op in operands if op is not None]
+        if not active:
+            return None
+        if had_implicit_adjacency and len(active) >= 2:
+            implicit_and_used = True
+        return _intersect_all(active)
 
-    def parse_not(after_op: str | None = None, negated: bool = False) -> list[int]:
+    def parse_not(after_op: str | None = None, negated: bool = False) -> list[int] | None:
         if (tok := peek()) is not None and tok.kind == "NOT":
             _, raw_op = consume()
-            return complement_postings(
-                collection.universe,
-                parse_not(after_op=raw_op, negated=not negated),
-            )
+            inner = parse_not(after_op=raw_op, negated=not negated)
+            if inner is None:
+                return None
+            return complement_postings(collection.universe, inner)
         return parse_primary(after_op=after_op, negated=negated)
 
-    def parse_primary(after_op: str | None = None, negated: bool = False) -> list[int]:
-        nonlocal has_normalized_terms
+    def parse_primary(after_op: str | None = None, negated: bool = False) -> list[int] | None:
         tok = peek()
         if tok is None:
             op_label = after_op or "query"
             raise _syntax_error(
-                f"operator '{op_label}' membutuhkan kata kunci atau ekspresi setelahnya."
+                f"operator '{op_label}' membutuhkan Term atau ekspresi setelahnya."
             )
         if tok.kind == "LPAREN":
             consume()
@@ -223,10 +282,10 @@ def search_boolean(collection: Collection, query: str, k: int) -> BooleanSearchR
             raise _syntax_error(f"operator '{tok.raw}' berada pada posisi yang tidak sah.")
         consume()
         terms = normalize_terms(tok.raw)
-        if terms:
-            has_normalized_terms = True
-            if not negated:
-                positive_terms.extend(terms)
+        if not terms:
+            return None
+        if not negated:
+            positive_terms.extend(terms)
         return _term_postings(collection, terms)
 
     matched_ids = parse_or()
@@ -234,7 +293,7 @@ def search_boolean(collection: Collection, query: str, k: int) -> BooleanSearchR
         if leftover.kind == "RPAREN":
             raise _syntax_error("tanda kurung tutup ')' tidak berpasangan.")
         raise _syntax_error(f"token '{leftover.raw}' tidak terduga.")
-    if not has_normalized_terms:
+    if matched_ids is None:
         return _empty_boolean_result()
     display_books = [collection.books_by_id[book_id] for book_id in matched_ids[:k]]
     return BooleanSearchResult(

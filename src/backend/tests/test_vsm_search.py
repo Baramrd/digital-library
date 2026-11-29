@@ -1,5 +1,5 @@
-import pytest
 from fastapi.testclient import TestClient
+import pytest
 
 from ir.collection import build_collection
 from main import create_app
@@ -191,11 +191,20 @@ def test_invalid_method_or_k_returns_400_with_indonesian_error() -> None:
     with TestClient(create_app(collection=collection)) as client:
         bad_method = client.get("/api/search", params={"q": "wizard", "method": "unknown", "k": 5})
         bad_k = client.get("/api/search", params={"q": "wizard", "method": "vsm", "k": 7})
+        non_int_k_responses = [
+            client.get("/api/search", params={"q": "wizard", "method": "vsm", "k": raw_k})
+            for raw_k in ("abc", "", "5.5")
+        ]
 
     assert bad_method.status_code == 400
     assert bad_method.json()["detail"]
     assert bad_k.status_code == 400
     assert bad_k.json()["detail"]
+    for resp in non_int_k_responses:
+        assert resp.status_code == 400
+        detail = resp.json()["detail"]
+        assert "Top-k" in detail
+        assert "5" in detail and "10" in detail
 
 
 def test_build_from_mini_csv_and_reload_artifact_matches_vsm_parity(tmp_path) -> None:
@@ -253,7 +262,7 @@ def test_full_collection_vsm_smoke_and_notebook_parity() -> None:
     assert [r["book_id"] for r in data["results"]] == [7809, 3711, 9584, 284, 3239]
 
     expected_scores = [0.399256, 0.393446, 0.350466, 0.350212, 0.319231]
-    for hit, expected in zip(data["results"], expected_scores):
+    for hit, expected in zip(data["results"], expected_scores, strict=True):
         assert hit["score"] == pytest.approx(expected, abs=1e-5)
 
 

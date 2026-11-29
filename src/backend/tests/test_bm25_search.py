@@ -1,5 +1,5 @@
-import pytest
 from fastapi.testclient import TestClient
+import pytest
 
 from ir.collection import build_collection
 from main import create_app
@@ -196,5 +196,5 @@ def test_full_collection_bm25_smoke_and_notebook_parity() -> None:
         13.965773,
         13.894537,
     ]
-    for hit, expected in zip(data["results"], expected_scores):
+    for hit, expected in zip(data["results"], expected_scores, strict=True):
         assert hit["score"] == pytest.approx(expected, abs=1e-5)

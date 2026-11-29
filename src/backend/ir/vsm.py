@@ -26,7 +26,7 @@ def search_vsm(collection: Collection, query: str, k: int) -> RankedSearchResult
     for term, w_tq in q_weights.items():
         idf_t = collection.vsm_idf[term]
         book_ids, tfs = collection.index.get_postings(term)
-        for book_id, tf_d in zip(book_ids, tfs):
+        for book_id, tf_d in zip(book_ids, tfs, strict=True):
             dot_products[book_id] += w_tq * (tf_d * idf_t)
 
     books = collection.books_by_id

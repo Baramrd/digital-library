@@ -179,7 +179,7 @@ def create_app(
         request: Request,
         q: str = "",
         method: str = "vsm",
-        k: int = 10,
+        k: str = "10",
     ) -> SearchResponse:
         """Search books in the collection using the requested retrieval method."""
         if method not in (*RANKED_SEARCHERS, "boolean"):
@@ -187,7 +187,14 @@ def create_app(
                 status_code=400,
                 detail="Metode pencarian tidak didukung. Gunakan metode: vsm, bm25, atau boolean.",
             )
-        if k not in (5, 10):
+        try:
+            k_value = int(k)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="Pilihan jumlah hasil Top-k harus berupa angka 5 atau 10.",
+            ) from exc
+        if k_value not in (5, 10):
             raise HTTPException(
                 status_code=400,
                 detail="Pilihan jumlah hasil Top-k hanya mendukung 5 atau 10.",
@@ -196,14 +203,14 @@ def create_app(
         active_collection = _ensure_collection(request.app)
         if method == "boolean":
             try:
-                boolean_result = search_boolean(active_collection, q, k)
+                boolean_result = search_boolean(active_collection, q, k_value)
             except BooleanQuerySyntaxError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
             return _build_search_response(
                 query=q,
                 query_terms=boolean_result.query_terms,
                 method=method,
-                k=k,
+                k=k_value,
                 total_matches=boolean_result.total_matches,
                 collection_size=active_collection.size,
                 implicit_and_used=boolean_result.implicit_and_used,
@@ -211,12 +218,12 @@ def create_app(
                 results=[_to_book_result(book) for book in boolean_result.books],
             )
 
-        search_result = RANKED_SEARCHERS[method](active_collection, q, k)
+        search_result = RANKED_SEARCHERS[method](active_collection, q, k_value)
         return _build_search_response(
             query=q,
             query_terms=search_result.query_terms,
             method=method,
-            k=k,
+            k=k_value,
             total_matches=search_result.total_matches,
             collection_size=active_collection.size,
             implicit_and_used=False,
