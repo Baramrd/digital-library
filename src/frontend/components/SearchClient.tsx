@@ -12,7 +12,12 @@ import { QuickTopicChips, SearchBar } from "@/components/SearchBar";
 import { TerasFooter } from "@/components/TerasFooter";
 import { TerasHeader } from "@/components/TerasHeader";
 import { Button } from "@/components/ui/button";
-import { fetchCatalog, SearchApiError, searchBooks } from "@/lib/api";
+import {
+  fetchCatalog,
+  NETWORK_ERROR_MESSAGE,
+  SearchApiError,
+  searchBooks,
+} from "@/lib/api";
 import type {
   BookResult,
   CatalogBook,
@@ -133,6 +138,22 @@ interface SearchResultsSectionProps {
   ) => void;
 }
 
+function BackToDiscoveryButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-primary hover:underline sm:min-h-8",
+        CEDAR_FOCUS_RING,
+      )}
+    >
+      <ArrowLeft className="size-3.5" aria-hidden="true" />
+      <span>Kembali ke Jelajah</span>
+    </button>
+  );
+}
+
 function SearchResultsBody({
   collectionSize,
   isLoading,
@@ -157,17 +178,7 @@ function SearchResultsBody({
             </span>{" "}
             buku…
           </p>
-          <button
-            type="button"
-            onClick={onResetToDiscovery}
-            className={cn(
-              "inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-primary hover:underline sm:min-h-8",
-              CEDAR_FOCUS_RING,
-            )}
-          >
-            <ArrowLeft className="size-3.5" aria-hidden="true" />
-            <span>Kembali ke Jelajah</span>
-          </button>
+          <BackToDiscoveryButton onClick={onResetToDiscovery} />
         </div>
         <EditorialSkeletonResults />
       </>
@@ -314,17 +325,7 @@ function SearchResultsBody({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onResetToDiscovery}
-          className={cn(
-            "inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-primary hover:underline sm:min-h-8",
-            CEDAR_FOCUS_RING,
-          )}
-        >
-          <ArrowLeft className="size-3.5" aria-hidden="true" />
-          <span>Kembali ke Jelajah</span>
-        </button>
+        <BackToDiscoveryButton onClick={onResetToDiscovery} />
       </div>
 
       {response.method === "boolean" && response.implicit_and_used && (
@@ -590,14 +591,15 @@ export function SearchClient() {
           } else if (err instanceof SearchApiError && err.kind === "server") {
             setSearchError({
               kind: "server",
-              message:
-                "Layanan pencarian sedang mengalami gangguan sementara. Silakan coba lagi beberapa saat lagi.",
+              message: err.message,
             });
           } else {
             setSearchError({
               kind: "network",
               message:
-                "Gagal terhubung ke layanan pencarian. Pastikan koneksi atau server lokal aktif lalu coba lagi.",
+                err instanceof SearchApiError
+                  ? err.message
+                  : NETWORK_ERROR_MESSAGE,
             });
           }
         }

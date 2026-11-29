@@ -107,6 +107,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .teras-popover-panel,
   .teras-modal-panel,
+  [data-slot="dialog-overlay"],
   .teras-drawer-backdrop,
   .teras-drawer-panel {
     transition: none !important;

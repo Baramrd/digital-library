@@ -33,7 +33,10 @@ export function AboutModal({
             type="button"
             variant="ghost"
             size="sm"
-            className={cn("min-h-11 px-3 sm:min-h-8", CEDAR_FOCUS_RING)}
+            className={cn(
+              "min-h-11 min-w-11 px-3 sm:min-h-8 sm:min-w-0",
+              CEDAR_FOCUS_RING,
+            )}
           />
         }
       >
@@ -156,7 +159,7 @@ export function TerasHeader({
             type="button"
             onClick={onResetToDiscovery}
             className={cn(
-              "inline-flex min-h-11 items-center rounded-md px-1 text-left sm:min-h-9",
+              "inline-flex min-h-11 min-w-11 items-center rounded-md px-1 text-left sm:min-h-9 sm:min-w-0",
               CEDAR_FOCUS_RING,
             )}
           >
@@ -181,7 +184,10 @@ export function TerasHeader({
             variant={isDiscoveryActive ? "secondary" : "ghost"}
             size="sm"
             onClick={onResetToDiscovery}
-            className={cn("min-h-11 px-3 sm:min-h-8", CEDAR_FOCUS_RING)}
+            className={cn(
+              "min-h-11 min-w-11 px-3 sm:min-h-8 sm:min-w-0",
+              CEDAR_FOCUS_RING,
+            )}
           >
             Jelajah
           </Button>

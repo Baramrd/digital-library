@@ -71,7 +71,7 @@ export function ResultCard({
             CEDAR_FOCUS_RING,
           )}
         >
-          <h3 className="font-serif text-base font-semibold leading-snug text-foreground sm:text-lg">
+          <h3 className="font-serif text-base font-semibold leading-snug break-words text-foreground sm:text-lg">
             <HighlightedTermText text={book.title} terms={queryTerms} />
           </h3>
         </button>
@@ -92,7 +92,12 @@ export function ResultCard({
       </div>
 
       {/* Desktop rating + max 3 non-clickable genre badges +N */}
-      <div className="col-span-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground sm:col-span-2 sm:col-start-2 sm:row-start-2">
+      <div
+        className={cn(
+          "col-span-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground sm:col-span-2 sm:col-start-2 sm:row-start-2",
+          book.genres.length === 0 && "hidden sm:flex",
+        )}
+      >
         <span className="hidden items-center gap-1 font-semibold text-foreground tabular-nums sm:inline-flex">
           <Star
             className="size-3.5 fill-[#B45309] text-[#B45309]"
@@ -121,7 +126,7 @@ export function ResultCard({
       {/* Full snippet without line-clamp so highlighted Terms stay visible */}
       <p
         data-slot="result-snippet"
-        className="col-span-2 text-sm leading-relaxed text-foreground/85 sm:col-span-2 sm:col-start-2 sm:row-start-3"
+        className="col-span-2 text-sm leading-relaxed break-words text-foreground/85 sm:col-span-2 sm:col-start-2 sm:row-start-3"
       >
         <HighlightedTermText text={book.snippet} terms={queryTerms} />
       </p>
