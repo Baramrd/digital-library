@@ -14,6 +14,8 @@ from ir.ranking import RankedSearchResult
 from ir.vsm import search_vsm
 
 DEFAULT_INDEX_PATH = Path(__file__).resolve().parent / "data" / "collection_index.json.gz"
+BAYESIAN_MIN_RATINGS = 100_000
+CATALOG_FEATURED_LIMIT = 5
 
 RANKED_SEARCHERS: dict[str, Callable[[Collection, str, int], RankedSearchResult]] = {
     "vsm": search_vsm,
@@ -35,6 +37,28 @@ class BookResultResponse(BaseModel):
     snippet: str
     description: str
     url: str
+
+
+class CatalogBookResponse(BaseModel):
+    """Serialized book entry returned by the curated catalog endpoint."""
+
+    book_id: int
+    title: str
+    author: str
+    genres: list[str]
+    avg_rating: float
+    num_ratings: int
+    snippet: str
+    description: str
+    url: str
+
+
+class CatalogResponse(BaseModel):
+    """Top-level response payload for GET /api/catalog."""
+
+    collection_size: int
+    vocab_size: int
+    featured_books: list[CatalogBookResponse]
 
 
 class SearchResponse(BaseModel):
@@ -112,6 +136,66 @@ def _to_book_result(
     )
 
 
+def _curate_featured_books(collection: Collection) -> list[Book]:
+    """Select up to 5 cross-genre, cross-author books via Bayesian-weighted ratings."""
+    if collection.size == 0:
+        return []
+
+    all_books = collection.books_by_id.values()
+    # Mean across the whole Collection anchors C even for books excluded by genre filtering.
+    mean_rating = sum(book.avg_rating for book in all_books) / collection.size
+    m = BAYESIAN_MIN_RATINGS
+
+    scored: list[tuple[float, Book]] = []
+    for book in all_books:
+        if not book.genres:
+            continue
+        v = book.num_ratings
+        score = (v / (v + m)) * book.avg_rating + (m / (v + m)) * mean_rating
+        scored.append((score, book))
+
+    scored.sort(key=lambda entry: (-entry[0], -entry[1].num_ratings, entry[1].book_id))
+
+    selected: list[Book] = []
+    seen_authors: set[str] = set()
+    seen_primary_genres: set[str] = set()
+    for _, book in scored:
+        primary_genre = book.genres[0]
+        if book.author in seen_authors or primary_genre in seen_primary_genres:
+            continue
+        selected.append(book)
+        seen_authors.add(book.author)
+        seen_primary_genres.add(primary_genre)
+        if len(selected) == CATALOG_FEATURED_LIMIT:
+            break
+
+    return selected
+
+
+def _to_catalog_book(book: Book) -> CatalogBookResponse:
+    """Serialize a curated Book into CatalogBookResponse without rank or score."""
+    return CatalogBookResponse(
+        book_id=book.book_id,
+        title=book.title,
+        author=book.author,
+        genres=book.genres,
+        avg_rating=book.avg_rating,
+        num_ratings=book.num_ratings,
+        snippet=make_snippet(book.description),
+        description=book.description,
+        url=book.url,
+    )
+
+
+def _build_catalog_response(collection: Collection) -> CatalogResponse:
+    """Build the CatalogResponse payload for a loaded Collection."""
+    return CatalogResponse(
+        collection_size=collection.size,
+        vocab_size=collection.index.vocab_size,
+        featured_books=[_to_catalog_book(book) for book in _curate_featured_books(collection)],
+    )
+
+
 def make_snippet(description: str, max_chars: int = 220) -> str:
     """Create a ~220-character description preview without cutting inside a word."""
     cleaned = " ".join(description.split())
@@ -141,6 +225,16 @@ def _ensure_collection(fastapi_app: FastAPI) -> Collection:
     return collection
 
 
+def _ensure_catalog(fastapi_app: FastAPI) -> CatalogResponse:
+    """Return cached CatalogResponse on app state, computing it once on first access."""
+    catalog: CatalogResponse | None = getattr(fastapi_app.state, "catalog", None)
+    if catalog is None:
+        active_collection = _ensure_collection(fastapi_app)
+        catalog = _build_catalog_response(active_collection)
+        fastapi_app.state.catalog = catalog
+    return catalog
+
+
 def create_app(
     collection: Collection | None = None,
     index_path: Path | None = None,
@@ -150,10 +244,12 @@ def create_app(
     @asynccontextmanager
     async def lifespan(fastapi_app: FastAPI):
         _ensure_collection(fastapi_app)
+        _ensure_catalog(fastapi_app)
         yield
 
     fastapi_app = FastAPI(title="Digital Library IR API", lifespan=lifespan)
     fastapi_app.state.collection = collection
+    fastapi_app.state.catalog = None
     fastapi_app.state.index_path = index_path or DEFAULT_INDEX_PATH
 
     fastapi_app.add_middleware(
@@ -173,6 +269,11 @@ def create_app(
     def health_check() -> dict[str, str]:
         """Return backend health check response for frontend verification."""
         return {"status": "ok", "message": "FastAPI backend is running"}
+
+    @fastapi_app.get("/api/catalog", response_model=CatalogResponse)
+    def get_catalog(request: Request) -> CatalogResponse:
+        """Return cached collection statistics and featured books for initial discovery."""
+        return _ensure_catalog(request.app)
 
     @fastapi_app.get("/api/search", response_model=SearchResponse)
     def search_books(
