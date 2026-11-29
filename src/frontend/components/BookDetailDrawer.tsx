@@ -135,12 +135,22 @@ export function BookDetailDrawer({
     }
 
     const popup = popupRef.current;
-    if (
-      popup &&
-      (!document.activeElement || !popup.contains(document.activeElement))
-    ) {
-      popup.focus({ preventScroll: true });
+    if (!popup) {
+      return;
     }
+
+    const ensureFocusInsidePopup = () => {
+      const active = document.activeElement;
+      const isDisabledButton =
+        active instanceof HTMLButtonElement && active.disabled;
+      if (!active || !popup.contains(active) || isDisabledButton) {
+        popup.focus({ preventScroll: true });
+      }
+    };
+
+    ensureFocusInsidePopup();
+    const frameId = requestAnimationFrame(ensureFocusInsidePopup);
+    return () => cancelAnimationFrame(frameId);
   }, [open, book]);
 
   function handlePopupKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
