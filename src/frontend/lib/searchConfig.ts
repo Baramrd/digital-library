@@ -1,4 +1,4 @@
-import type { SearchMethod } from "@/lib/api";
+import type { SearchMethod, TopK } from "@/lib/api";
 
 export const DEFAULT_COLLECTION_SIZE = 9820;
 export const DEFAULT_VOCAB_SIZE = 47056;
@@ -17,6 +17,23 @@ export const METHOD_FULL_LABELS: Record<SearchMethod, string> = {
   bm25: "BM25 (Okapi)",
   boolean: "Boolean (Logika)",
 };
+
+export interface MethodOption {
+  value: SearchMethod;
+  label: string;
+  description: string;
+}
+
+export const METHOD_OPTIONS: readonly MethodOption[] = [
+  { value: "vsm", label: "VSM (TF-IDF)", description: "Cosine" },
+  { value: "bm25", label: "BM25 (Okapi)", description: "Probabilistik" },
+  { value: "boolean", label: "Boolean (Logika)", description: "Binary Match" },
+];
+
+export const TOP_K_OPTIONS: readonly { value: TopK; label: string }[] = [
+  { value: 5, label: "Top-5" },
+  { value: 10, label: "Top-10" },
+];
 
 export interface QueryChip {
   label: string;
@@ -60,6 +77,12 @@ export const BOOLEAN_QUERY_CHIPS: readonly QueryChip[] = [
     query: "detective AND murder AND (london OR mystery)",
   },
 ];
+
+export const RANKED_PLACEHOLDER =
+  "Cari judul, penulis, atau tema (dalam bahasa Inggris)…";
+
+export const BOOLEAN_PLACEHOLDER =
+  "Tulis ekspresi Boolean, mis. (wizard OR magic) AND fantasy…";
 
 export const EMPTY_QUERY_MESSAGE =
   "Ketik query dalam bahasa Inggris untuk mulai mencari, atau pilih topik rekomendasi di bawah.";

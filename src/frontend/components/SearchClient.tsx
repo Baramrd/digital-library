@@ -2,17 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { AlertCircle, ArrowLeft, RefreshCw, Sparkles } from "lucide-react";
 
-import { BookCard } from "@/components/BookCard";
 import { RecommendationShelf } from "@/components/RecommendationShelf";
+import { ResultCard } from "@/components/ResultCard";
+import { QuickTopicChips, SearchBar } from "@/components/SearchBar";
 import { TerasFooter } from "@/components/TerasFooter";
 import { TerasHeader } from "@/components/TerasHeader";
-import {
-  fetchCatalog,
-  NETWORK_ERROR_MESSAGE,
-  SearchApiError,
-  searchBooks,
-} from "@/lib/api";
+import { Button } from "@/components/ui/button";
+import { fetchCatalog, SearchApiError, searchBooks } from "@/lib/api";
 import type {
   CatalogResponse,
   SearchErrorKind,
@@ -21,290 +19,449 @@ import type {
   TopK,
 } from "@/lib/api";
 import {
+  BOOLEAN_QUERY_CHIPS,
   CEDAR_FOCUS_RING,
   DEFAULT_COLLECTION_SIZE,
   DEFAULT_VOCAB_SIZE,
+  EMPTY_QUERY_MESSAGE,
+  METHOD_FULL_LABELS,
+  NATURAL_QUERY_CHIPS,
 } from "@/lib/searchConfig";
 import { cn } from "@/lib/utils";
 
-const METHOD_OPTIONS: { value: SearchMethod; label: string }[] = [
-  { value: "vsm", label: "VSM (TF-IDF + Cosine)" },
-  { value: "bm25", label: "BM25 (Okapi)" },
-  { value: "boolean", label: "Boolean Retrieval" },
-];
-
-const METHOD_LABELS: Record<SearchMethod, string> = Object.fromEntries(
-  METHOD_OPTIONS.map((option) => [option.value, option.label]),
-) as Record<SearchMethod, string>;
-
-const TOP_K_OPTIONS: { value: TopK; label: string }[] = [
-  { value: 5, label: "Top-5" },
-  { value: 10, label: "Top-10" },
-];
-
-const NATURAL_QUERY_PRESETS = [
-  "wizard magic school fantasy",
-  "dystopian totalitarian society surveillance",
-  "world war ii holocaust survival",
-  "personal finance wealth investing habits",
-  "detective murder mystery london",
-] as const;
-
-const BOOLEAN_QUERY_PRESETS = [
-  "(wizard OR magic) AND school AND fantasy",
-  "(dystopian OR totalitarian) AND NOT fiction",
-  "(holocaust OR nazi) AND survival AND NOT fiction",
-  "(finance OR wealth OR investing) AND money",
-  "detective AND murder AND (london OR mystery)",
-] as const;
-
-const ERROR_TITLES: Record<SearchErrorKind, string> = {
-  network: "Backend tidak dapat dijangkau",
-  server: "Gangguan pada server pencarian",
-  validation: "Query tidak valid",
-};
-
-interface OptionGroupProps<T extends string | number> {
-  label: string;
-  ariaLabel: string;
-  options: readonly { value: T; label: string }[];
-  value: T;
-  onChange: (nextValue: T) => void;
-}
-
-function OptionGroup<T extends string | number>({
-  label,
-  ariaLabel,
-  options,
-  value,
-  onChange,
-}: OptionGroupProps<T>) {
-  return (
-    <div className="flex flex-wrap items-center gap-3">
-      <span className="text-sm font-medium text-zinc-700">{label}</span>
-      <div
-        role="group"
-        aria-label={ariaLabel}
-        className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-1"
-      >
-        {options.map((option) => {
-          const active = value === option.value;
-          return (
-            <button
-              key={option.value}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onChange(option.value)}
-              className={`rounded-md px-3 py-1 text-sm font-medium transition ${
-                active
-                  ? "bg-zinc-900 text-white"
-                  : "text-zinc-700 hover:bg-zinc-200/70"
-              }`}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function PresetChips({
-  label,
-  presets,
-  activeQuery,
-  disabled,
-  onSelect,
-}: {
-  label: string;
-  presets: readonly string[];
-  activeQuery: string;
-  disabled: boolean;
-  onSelect: (presetQuery: string) => void;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <span className="block text-xs font-medium text-zinc-600">{label}</span>
-      <div
-        role="group"
-        aria-label="Contoh query cepat"
-        className="flex flex-wrap gap-2"
-      >
-        {presets.map((preset) => {
-          const active = activeQuery === preset;
-          return (
-            <button
-              key={preset}
-              type="button"
-              disabled={disabled}
-              onClick={() => onSelect(preset)}
-              className={`rounded-full border px-3 py-1 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-60 ${
-                active
-                  ? "border-zinc-900 bg-zinc-900 text-white"
-                  : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 hover:bg-zinc-100"
-              }`}
-            >
-              {preset}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 interface SearchErrorState {
-  kind: SearchErrorKind;
+  kind: Exclude<SearchErrorKind, "validation">;
   message: string;
 }
 
-function SearchResultsSection({
+const ERROR_TITLES: Record<SearchErrorState["kind"], string> = {
+  network: "Gagal terhubung ke layanan pencarian",
+  server: "Layanan pencarian sedang bermasalah",
+};
+
+function EditorialSkeletonResults() {
+  return (
+    <div className="flex flex-col gap-4" aria-hidden="true">
+      {[0, 1, 2, 3].map((idx) => (
+        <div
+          key={idx}
+          data-slot="result-skeleton"
+          className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-4 shadow-xs sm:flex-row sm:items-start sm:gap-5 sm:p-5"
+        >
+          <div className="teras-skeleton h-6 w-28 animate-pulse rounded-full bg-[#ECE7DD] sm:hidden" />
+
+          <div className="flex items-start gap-3 sm:contents">
+            <div className="teras-skeleton aspect-[2/3] w-20 shrink-0 animate-pulse rounded-md bg-[#ECE7DD] sm:w-28 md:w-32" />
+
+            <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex flex-1 flex-col gap-2">
+                  <div className="teras-skeleton h-5 w-3/4 animate-pulse rounded bg-[#ECE7DD]" />
+                  <div className="teras-skeleton h-3.5 w-1/3 animate-pulse rounded bg-[#ECE7DD]" />
+                </div>
+                <div className="teras-skeleton hidden h-6 w-28 shrink-0 animate-pulse rounded-full bg-[#ECE7DD] sm:block" />
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <div className="teras-skeleton h-5 w-24 animate-pulse rounded-full bg-[#ECE7DD]" />
+                <div className="teras-skeleton h-5 w-16 animate-pulse rounded-full bg-[#ECE7DD]" />
+                <div className="teras-skeleton h-5 w-20 animate-pulse rounded-full bg-[#ECE7DD]" />
+              </div>
+
+              <div className="hidden flex-col gap-1.5 pt-1 sm:flex">
+                <div className="teras-skeleton h-3.5 w-full animate-pulse rounded bg-[#ECE7DD]" />
+                <div className="teras-skeleton h-3.5 w-11/12 animate-pulse rounded bg-[#ECE7DD]" />
+                <div className="teras-skeleton h-3.5 w-2/3 animate-pulse rounded bg-[#ECE7DD]" />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5 sm:hidden">
+            <div className="teras-skeleton h-3.5 w-full animate-pulse rounded bg-[#ECE7DD]" />
+            <div className="teras-skeleton h-3.5 w-4/5 animate-pulse rounded bg-[#ECE7DD]" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function buildLiveAnnouncement(
+  isLoading: boolean,
+  response: SearchResponse | null,
+): string {
+  if (isLoading) {
+    return "Sedang mencari buku di koleksi.";
+  }
+  if (!response) {
+    return "";
+  }
+  if (response.empty_after_preprocessing) {
+    return "Term tidak tersisa setelah normalisasi. Coba Term bahasa Inggris yang lebih spesifik.";
+  }
+  if (response.results.length === 0) {
+    return `Belum ada buku yang cocok untuk ${response.query}.`;
+  }
+  if (response.method === "boolean") {
+    return `Menampilkan ${response.results.length} dari ${response.total_matches.toLocaleString("id-ID")} buku cocok dengan Boolean Binary Match.`;
+  }
+  return `Menampilkan ${response.results.length} teratas dari ${response.total_matches.toLocaleString("id-ID")} buku relevan.`;
+}
+
+function SearchResultsBody({
+  collectionSize,
   isLoading,
   error,
   response,
+  booleanFallbackNote,
   onRetry,
+  onResetToDiscovery,
+  onSelectChip,
+  onFallbackToVsm,
 }: {
+  collectionSize: number;
   isLoading: boolean;
   error: SearchErrorState | null;
   response: SearchResponse | null;
+  booleanFallbackNote: boolean;
   onRetry: () => void;
+  onResetToDiscovery: () => void;
+  onSelectChip: (chipQuery: string) => void;
+  onFallbackToVsm: (queryText: string) => void;
 }) {
-  const ResultsListTag = response?.method === "boolean" ? "ul" : "ol";
+  if (isLoading) {
+    return (
+      <>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground">
+            Mencari di koleksi{" "}
+            <span className="tabular-nums">
+              {collectionSize.toLocaleString("id-ID")}
+            </span>{" "}
+            buku…
+          </p>
+          <button
+            type="button"
+            onClick={onResetToDiscovery}
+            className={cn(
+              "inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-primary hover:underline sm:min-h-8",
+              CEDAR_FOCUS_RING,
+            )}
+          >
+            <ArrowLeft className="size-3.5" aria-hidden="true" />
+            <span>Kembali ke Jelajah</span>
+          </button>
+        </div>
+        <EditorialSkeletonResults />
+      </>
+    );
+  }
+
+  if (error) {
+    return (
+      <div
+        role="alert"
+        className="flex flex-col gap-4 rounded-xl border border-[#93000A]/30 bg-[#FDF2F2] p-6 text-[#93000A]"
+      >
+        <div className="flex items-start gap-3">
+          <AlertCircle className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+          <div className="flex flex-col gap-1">
+            <h2 className="font-serif text-lg font-semibold">
+              {ERROR_TITLES[error.kind]}
+            </h2>
+            <p className="text-sm leading-relaxed text-[#93000A]/90">
+              {error.message}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            onClick={onRetry}
+            className={cn(
+              "min-h-11 bg-[#93000A] text-white hover:bg-[#7A0008] sm:min-h-9",
+              CEDAR_FOCUS_RING,
+            )}
+          >
+            <RefreshCw data-icon="inline-start" aria-hidden="true" />
+            <span>Coba lagi</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onResetToDiscovery}
+            className={cn(
+              "min-h-11 border-[#93000A]/35 bg-white text-[#93000A] hover:bg-white/80 sm:min-h-9",
+              CEDAR_FOCUS_RING,
+            )}
+          >
+            <ArrowLeft data-icon="inline-start" aria-hidden="true" />
+            <span>Kembali ke Jelajah</span>
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!response) {
+    return null;
+  }
+
+  if (response.empty_after_preprocessing) {
+    return (
+      <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-6 shadow-xs">
+        <div className="flex flex-col gap-1.5">
+          <h2 className="font-serif text-xl font-semibold text-foreground">
+            Term tidak tersisa setelah normalisasi
+          </h2>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Kata umum bahasa Inggris (stopword), angka, atau tanda baca
+            diabaikan saat pencarian. Coba <strong>Term</strong> yang lebih
+            spesifik dalam bahasa Inggris, misalnya{" "}
+            <code className="font-mono text-foreground">fantasy</code> atau{" "}
+            <code className="font-mono text-foreground">history</code>.
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <span className="text-xs font-medium text-muted-foreground">
+            {response.method === "boolean"
+              ? "Contoh ekspresi Boolean:"
+              : "Coba cari:"}
+          </span>
+          <QuickTopicChips
+            chips={
+              response.method === "boolean"
+                ? BOOLEAN_QUERY_CHIPS
+                : NATURAL_QUERY_CHIPS.slice(0, 3)
+            }
+            isBoolean={response.method === "boolean"}
+            onSelectChip={onSelectChip}
+          />
+        </div>
+
+        <div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onResetToDiscovery}
+            className={cn("min-h-11 sm:min-h-9", CEDAR_FOCUS_RING)}
+          >
+            <ArrowLeft data-icon="inline-start" aria-hidden="true" />
+            <span>Kembali ke Jelajah</span>
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const ResultsListTag = response.method === "boolean" ? "ul" : "ol";
 
   return (
-    <section aria-live="polite" aria-busy={isLoading} className="space-y-4">
-      {isLoading && (
-        <div
-          role="status"
-          className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-white p-5 text-sm text-zinc-600"
-        >
-          <span
-            aria-hidden="true"
-            className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-900"
-          />
-          <span>Mencari buku yang relevan...</span>
-        </div>
-      )}
-
-      {error && !isLoading && (
-        <div
-          role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
-        >
-          <p className="font-semibold text-rose-900">
-            {ERROR_TITLES[error.kind]}
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-col gap-0.5">
+          <p className="text-sm text-muted-foreground">
+            {response.method === "boolean" ? (
+              <>
+                Menampilkan{" "}
+                <strong className="font-semibold text-foreground tabular-nums">
+                  {response.results.length}
+                </strong>{" "}
+                dari{" "}
+                <strong className="font-semibold text-foreground tabular-nums">
+                  {response.total_matches.toLocaleString("id-ID")}
+                </strong>{" "}
+                buku cocok · Boolean (Binary Match)
+              </>
+            ) : (
+              <>
+                Menampilkan{" "}
+                <strong className="font-semibold text-foreground tabular-nums">
+                  {response.results.length}
+                </strong>{" "}
+                teratas dari{" "}
+                <strong className="font-semibold text-foreground tabular-nums">
+                  {response.total_matches.toLocaleString("id-ID")}
+                </strong>{" "}
+                buku relevan · {METHOD_FULL_LABELS[response.method]}
+              </>
+            )}
           </p>
-          <p className="mt-1">{error.message}</p>
-          {(error.kind === "network" || error.kind === "server") && (
-            <button
-              type="button"
-              onClick={onRetry}
-              className="mt-3 inline-flex items-center rounded-lg border border-rose-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-rose-900 transition hover:bg-rose-100"
-            >
-              Coba ulang
-            </button>
+          {booleanFallbackNote && (
+            <p className="text-xs text-muted-foreground">
+              Dialihkan ke VSM (operator logika Boolean diabaikan).
+            </p>
           )}
         </div>
+
+        <button
+          type="button"
+          onClick={onResetToDiscovery}
+          className={cn(
+            "inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-primary hover:underline sm:min-h-8",
+            CEDAR_FOCUS_RING,
+          )}
+        >
+          <ArrowLeft className="size-3.5" aria-hidden="true" />
+          <span>Kembali ke Jelajah</span>
+        </button>
+      </div>
+
+      {response.method === "boolean" && response.implicit_and_used && (
+        <p className="flex items-center gap-2 rounded-lg border border-border bg-accent/70 px-3.5 py-2 text-xs text-foreground">
+          <Sparkles
+            className="size-3.5 shrink-0 text-primary"
+            aria-hidden="true"
+          />
+          <span>
+            Kata yang berurutan tanpa operator otomatis dibaca sebagai{" "}
+            <code className="font-mono font-semibold">AND</code>.
+          </span>
+        </p>
       )}
 
-      {response &&
-        !isLoading &&
-        !error &&
-        response.empty_after_preprocessing && (
-          <div
-            role="status"
-            className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900"
-          >
-            <p className="font-semibold text-amber-950">
-              {response.query.trim()
-                ? "Query kosong setelah normalisasi"
-                : "Query pencarian kosong"}
-            </p>
-            <p className="mt-1 leading-relaxed">
-              {response.message ??
-                "Tidak ada Term pencarian yang tersisa setelah normalisasi dan penghapusan stopword."}
-            </p>
-          </div>
-        )}
+      {response.results.length === 0 ? (
+        response.method === "boolean" ? (
+          <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-6 shadow-xs">
+            <div className="flex flex-col gap-1.5">
+              <h2 className="font-serif text-xl font-semibold text-foreground">
+                Belum ada buku yang cocok dengan kombinasi logika ini
+              </h2>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Longgarkan operator{" "}
+                <code className="font-mono text-foreground">AND</code> menjadi{" "}
+                <code className="font-mono text-foreground">OR</code>, kurangi
+                syarat <code className="font-mono text-foreground">NOT</code>,
+                atau jalankan pencarian berperingkat agar tetap menemukan buku
+                terdekat.
+              </p>
+            </div>
 
-      {response &&
-        !isLoading &&
-        !error &&
-        !response.empty_after_preprocessing && (
-          <div className="space-y-4">
-            {response.method === "boolean" && response.implicit_and_used && (
-              <div
-                role="status"
-                className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                onClick={() => onFallbackToVsm(response.query)}
+                className={cn("min-h-11 sm:min-h-9", CEDAR_FOCUS_RING)}
               >
-                Kata yang berurutan tanpa operator eksplisit pada mode Boolean
-                dievaluasi otomatis sebagai operator{" "}
-                <code className="font-mono font-semibold">AND</code> implisit.
-              </div>
-            )}
-
-            <p className="text-sm text-zinc-700">
-              Menampilkan{" "}
-              <span className="font-semibold text-zinc-900">
-                {response.results.length}
-              </span>{" "}
-              dari{" "}
-              <span className="font-semibold text-zinc-900">
-                {response.total_matches.toLocaleString("id-ID")}
-              </span>{" "}
-              buku cocok menggunakan metode{" "}
-              <span className="font-semibold text-zinc-900">
-                {METHOD_LABELS[response.method]}
-              </span>{" "}
-              (total koleksi{" "}
-              {response.collection_size.toLocaleString("id-ID")} buku).
-            </p>
-
-            {response.results.length === 0 ? (
-              <div
-                role="status"
-                className="rounded-xl border border-zinc-200 bg-white p-6 text-sm text-zinc-700"
+                <span>Cari dengan VSM</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onResetToDiscovery}
+                className={cn(
+                  "min-h-11 border-input sm:min-h-9",
+                  CEDAR_FOCUS_RING,
+                )}
               >
-                <p className="font-semibold text-zinc-900">
-                  Tidak ada buku yang cocok
-                </p>
-                <p className="mt-1">
-                  Tidak ditemukan buku di koleksi yang cocok dengan query{" "}
-                  <span className="font-medium text-zinc-900">
-                    &ldquo;{response.query}&rdquo;
-                  </span>
-                  .
-                </p>
-                <p className="mt-1 text-xs text-zinc-500">
-                  Periksa ejaan Term dalam bahasa Inggris, sederhanakan ekspresi
-                  pencarian, atau coba salah satu contoh query cepat.
-                </p>
-              </div>
-            ) : (
-              <ResultsListTag className="space-y-4">
-                {response.results.map((book) => (
-                  <BookCard
-                    key={`${response.method}-${response.k}-${response.query}-${book.book_id}`}
-                    book={book}
-                    queryTerms={response.query_terms}
-                  />
-                ))}
-              </ResultsListTag>
-            )}
+                <ArrowLeft data-icon="inline-start" aria-hidden="true" />
+                <span>Kembali ke Jelajah</span>
+              </Button>
+            </div>
+
+            <div className="flex flex-col gap-2 border-t border-border/70 pt-3">
+              <span className="text-xs font-medium text-muted-foreground">
+                Contoh ekspresi Boolean:
+              </span>
+              <QuickTopicChips
+                chips={BOOLEAN_QUERY_CHIPS}
+                isBoolean
+                onSelectChip={onSelectChip}
+              />
+            </div>
           </div>
-        )}
+        ) : (
+          <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-6 shadow-xs">
+            <div className="flex flex-col gap-1.5">
+              <h2 className="font-serif text-xl font-semibold text-foreground">
+                Belum ada buku yang cocok
+              </h2>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Tidak ditemukan buku untuk{" "}
+                <span className="font-medium text-foreground">
+                  “{response.query}”
+                </span>
+                . Periksa ejaan bahasa Inggris atau sederhanakan{" "}
+                <strong>Term</strong> pencarian.
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-medium text-muted-foreground">
+                Coba cari:
+              </span>
+              <QuickTopicChips
+                chips={NATURAL_QUERY_CHIPS.slice(0, 3)}
+                isBoolean={false}
+                onSelectChip={onSelectChip}
+              />
+            </div>
+
+            <div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={onResetToDiscovery}
+                className={cn("min-h-11 sm:min-h-9", CEDAR_FOCUS_RING)}
+              >
+                <ArrowLeft data-icon="inline-start" aria-hidden="true" />
+                <span>Kembali ke Jelajah</span>
+              </Button>
+            </div>
+          </div>
+        )
+      ) : (
+        <ResultsListTag className="flex flex-col gap-4">
+          {response.results.map((book) => (
+            <li
+              key={`${response.method}-${response.k}-${response.query}-${book.book_id}`}
+            >
+              <ResultCard book={book} queryTerms={response.query_terms} />
+            </li>
+          ))}
+        </ResultsListTag>
+      )}
+    </>
+  );
+}
+
+function SearchResultsSection(props: {
+  collectionSize: number;
+  isLoading: boolean;
+  error: SearchErrorState | null;
+  response: SearchResponse | null;
+  booleanFallbackNote: boolean;
+  onRetry: () => void;
+  onResetToDiscovery: () => void;
+  onSelectChip: (chipQuery: string) => void;
+  onFallbackToVsm: (queryText: string) => void;
+}) {
+  return (
+    <section
+      aria-label="Hasil pencarian buku"
+      aria-busy={props.isLoading}
+      className="mt-6 flex flex-col gap-4"
+    >
+      <SearchResultsBody {...props} />
     </section>
   );
 }
 
+/** Root client shell managing Discovery Home, Compact Search State, and catalog curation. */
 export function SearchClient() {
   const [query, setQuery] = useState("");
   const [method, setMethod] = useState<SearchMethod>("vsm");
   const [topK, setTopK] = useState<TopK>(10);
   const [response, setResponse] = useState<SearchResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<SearchErrorState | null>(null);
+  const [emptyQueryNotice, setEmptyQueryNotice] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [searchError, setSearchError] = useState<SearchErrorState | null>(null);
+  const [booleanFallbackNote, setBooleanFallbackNote] = useState(false);
   const [lastSearchedQuery, setLastSearchedQuery] = useState<string | null>(
     null,
   );
@@ -313,7 +470,9 @@ export function SearchClient() {
     "loading" | "ready" | "error"
   >("loading");
   const [catalogAttempt, setCatalogAttempt] = useState(0);
+
   const abortRef = useRef<AbortController | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -349,47 +508,75 @@ export function SearchClient() {
     };
   }, []);
 
-  async function executeSearch(
-    searchQuery: string,
-    searchMethod: SearchMethod,
-    k: TopK,
-  ) {
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    setIsLoading(true);
-    setError(null);
-    setLastSearchedQuery(searchQuery);
-
-    try {
-      const data = await searchBooks(
-        searchQuery,
-        searchMethod,
-        k,
-        controller.signal,
-      );
-      if (!controller.signal.aborted) {
-        setResponse(data);
-      }
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") {
+  const executeSearch = useCallback(
+    async (
+      rawQuery: string,
+      searchMethod: SearchMethod,
+      k: TopK,
+      options?: { fromBooleanFallback?: boolean },
+    ) => {
+      const trimmed = rawQuery.trim();
+      if (!trimmed) {
+        setEmptyQueryNotice(EMPTY_QUERY_MESSAGE);
+        setValidationError(null);
+        searchInputRef.current?.focus();
         return;
       }
-      if (!controller.signal.aborted) {
-        if (err instanceof SearchApiError) {
-          setError({ kind: err.kind, message: err.message });
-        } else {
-          setError({ kind: "network", message: NETWORK_ERROR_MESSAGE });
+
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      setEmptyQueryNotice(null);
+      setValidationError(null);
+      setSearchError(null);
+      setLastSearchedQuery(trimmed);
+      setBooleanFallbackNote(Boolean(options?.fromBooleanFallback));
+      setIsLoading(true);
+
+      try {
+        const data = await searchBooks(
+          trimmed,
+          searchMethod,
+          k,
+          controller.signal,
+        );
+        if (!controller.signal.aborted) {
+          setResponse(data);
         }
-        setResponse(null);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
+        }
+        if (!controller.signal.aborted) {
+          setResponse(null);
+          if (err instanceof SearchApiError && err.kind === "validation") {
+            setValidationError(err.message);
+            requestAnimationFrame(() => {
+              searchInputRef.current?.focus();
+            });
+          } else if (err instanceof SearchApiError && err.kind === "server") {
+            setSearchError({
+              kind: "server",
+              message:
+                "Layanan pencarian sedang mengalami gangguan sementara. Silakan coba lagi beberapa saat lagi.",
+            });
+          } else {
+            setSearchError({
+              kind: "network",
+              message:
+                "Gagal terhubung ke layanan pencarian. Pastikan koneksi atau server lokal aktif lalu coba lagi.",
+            });
+          }
+        }
+      } finally {
+        if (abortRef.current === controller) {
+          setIsLoading(false);
+        }
       }
-    } finally {
-      if (abortRef.current === controller) {
-        setIsLoading(false);
-      }
-    }
-  }
+    },
+    [],
+  );
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -401,19 +588,52 @@ export function SearchClient() {
     void executeSearch(presetQuery, method, topK);
   }
 
+  function handleClearInput() {
+    setQuery("");
+    setEmptyQueryNotice(null);
+    setValidationError(null);
+    searchInputRef.current?.focus();
+  }
+
+  function handleQueryChange(nextQuery: string) {
+    setQuery(nextQuery);
+    if (emptyQueryNotice) {
+      setEmptyQueryNotice(null);
+    }
+    if (validationError) {
+      setValidationError(null);
+    }
+  }
+
   function handleRetry() {
     void executeSearch(lastSearchedQuery ?? query, method, topK);
   }
 
-  function applySearchOptions(nextMethod: SearchMethod, nextK: TopK) {
-    if (nextMethod === method && nextK === topK) {
+  function handleMethodChange(nextMethod: SearchMethod) {
+    if (nextMethod === method) {
       return;
     }
     setMethod(nextMethod);
-    setTopK(nextK);
-    if (lastSearchedQuery !== null) {
-      void executeSearch(lastSearchedQuery, nextMethod, nextK);
+    setBooleanFallbackNote(false);
+    if (lastSearchedQuery && (response || validationError || searchError)) {
+      void executeSearch(lastSearchedQuery, nextMethod, topK);
     }
+  }
+
+  function handleTopKChange(nextK: TopK) {
+    if (nextK === topK) {
+      return;
+    }
+    setTopK(nextK);
+    if (lastSearchedQuery && (response || validationError || searchError)) {
+      void executeSearch(lastSearchedQuery, method, nextK);
+    }
+  }
+
+  function handleFallbackToVsm(queryText: string) {
+    setQuery(queryText);
+    setMethod("vsm");
+    void executeSearch(queryText, "vsm", topK, { fromBooleanFallback: true });
   }
 
   const handleResetToDiscovery = useCallback(() => {
@@ -422,16 +642,18 @@ export function SearchClient() {
     setResponse(null);
     setLastSearchedQuery(null);
     setIsLoading(false);
-    setError(null);
+    setEmptyQueryNotice(null);
+    setValidationError(null);
+    setSearchError(null);
+    setBooleanFallbackNote(false);
   }, []);
 
   const collectionSize = catalog?.collection_size ?? DEFAULT_COLLECTION_SIZE;
   const vocabSize = catalog?.vocab_size ?? DEFAULT_VOCAB_SIZE;
-  const isDiscoveryActive =
-    !isLoading && response === null && error === null;
-
-  const activePresets =
-    method === "boolean" ? BOOLEAN_QUERY_PRESETS : NATURAL_QUERY_PRESETS;
+  const isCompactSearch =
+    isLoading || response !== null || searchError !== null;
+  const isDiscoveryActive = !isCompactSearch;
+  const liveAnnouncement = buildLiveAnnouncement(isLoading, response);
 
   return (
     <div className="flex min-h-screen flex-col bg-background font-sans text-foreground">
@@ -457,125 +679,65 @@ export function SearchClient() {
         tabIndex={-1}
         className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 focus:outline-none sm:px-8 sm:py-10"
       >
-        {isDiscoveryActive && (
-          <section
-            aria-label="Pengantar TerasBuku"
-            className="mb-8 flex max-w-2xl flex-col gap-2"
-          >
-            <h1 className="font-serif text-4xl font-semibold leading-[1.1] tracking-tight text-balance text-foreground sm:text-5xl">
-              Temukan bacaan berikutnya.
-            </h1>
-            <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
-              Jelajahi{" "}
-              <span className="tabular-nums">
-                {collectionSize.toLocaleString("id-ID")}
-              </span>{" "}
-              buku pilihan dari katalog Goodreads.
-            </p>
-          </section>
-        )}
+        <section
+          aria-label="Pencarian katalog buku"
+          className={cn("flex flex-col", isCompactSearch ? "gap-3" : "gap-6")}
+        >
+          {isDiscoveryActive && (
+            <div className="flex max-w-2xl flex-col gap-2">
+              <h1 className="font-serif text-4xl font-semibold leading-[1.1] tracking-tight text-balance text-foreground sm:text-5xl">
+                Temukan bacaan berikutnya.
+              </h1>
+              <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
+                Jelajahi{" "}
+                <span className="tabular-nums">
+                  {collectionSize.toLocaleString("id-ID")}
+                </span>{" "}
+                buku pilihan dari katalog Goodreads.
+              </p>
+            </div>
+          )}
 
-        <div className="space-y-6">
-          <header className="space-y-1.5">
-            <h2 className="text-2xl font-semibold tracking-tight text-zinc-900 sm:text-3xl">
-              Pencarian Perpustakaan Digital
-            </h2>
-            <p className="text-sm text-zinc-600">
-              Bandingkan hasil pencarian koleksi buku digital menggunakan Vector
-              Space Model (TF-IDF + Cosine Similarity), Okapi BM25, dan Boolean
-              Retrieval.
-            </p>
-          </header>
-
-          <section className="rounded-xl border border-zinc-200 bg-white p-5 shadow-xs">
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="search-query"
-                  className="block text-sm font-medium text-zinc-800"
-                >
-                  Query Pencarian
-                </label>
-                <div className="mt-1.5 flex flex-col gap-2.5 sm:flex-row">
-                  <input
-                    id="search-query"
-                    type="text"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder={
-                      method === "boolean"
-                        ? "Contoh: (dystopian OR totalitarian) AND NOT fiction"
-                        : "Contoh: wizard magic school fantasy"
-                    }
-                    className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={isLoading}
-                    className="shrink-0 rounded-lg bg-zinc-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {isLoading ? "Mencari..." : "Search"}
-                  </button>
-                </div>
-              </div>
-
-              <PresetChips
-                label={
-                  method === "boolean"
-                    ? "Contoh Boolean Query:"
-                    : "Contoh Natural Query:"
-                }
-                presets={activePresets}
-                activeQuery={query}
-                disabled={isLoading}
-                onSelect={handlePresetClick}
-              />
-
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-                <OptionGroup
-                  label="Metode Pencarian:"
-                  ariaLabel="Pilihan metode pencarian"
-                  options={METHOD_OPTIONS}
-                  value={method}
-                  onChange={(nextMethod) => applySearchOptions(nextMethod, topK)}
-                />
-                <OptionGroup
-                  label="Jumlah Hasil:"
-                  ariaLabel="Pilihan jumlah hasil Top-k"
-                  options={TOP_K_OPTIONS}
-                  value={topK}
-                  onChange={(nextK) => applySearchOptions(method, nextK)}
-                />
-              </div>
-
-              {method === "boolean" && (
-                <p className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-700">
-                  <span className="font-semibold text-slate-900">
-                    Catatan Boolean Retrieval:
-                  </span>{" "}
-                  Metode ini menghasilkan{" "}
-                  <span className="font-medium">Binary Match</span> tanpa skor
-                  kemiripan dan tanpa pemeringkatan relevansi. Hasil diurutkan
-                  berdasarkan ID buku menaik, pilihan Top-5/Top-10 hanya
-                  membatasi jumlah tampilan, dan operator{" "}
-                  <code className="font-mono">AND</code>,{" "}
-                  <code className="font-mono">OR</code>,{" "}
-                  <code className="font-mono">NOT</code> bersifat tidak peka
-                  huruf besar/kecil dengan urutan prioritas{" "}
-                  <code className="font-mono">NOT &gt; AND &gt; OR</code> serta
-                  pengelompokan <code className="font-mono">(...)</code>.
-                </p>
-              )}
-            </form>
-          </section>
-
-          <SearchResultsSection
+          <SearchBar
+            inputRef={searchInputRef}
+            query={query}
+            method={method}
+            topK={topK}
             isLoading={isLoading}
-            error={error}
-            response={response}
-            onRetry={handleRetry}
+            showExampleChips={isDiscoveryActive}
+            emptyQueryNotice={emptyQueryNotice}
+            validationError={validationError}
+            onQueryChange={handleQueryChange}
+            onClear={handleClearInput}
+            onSubmit={handleSubmit}
+            onMethodChange={handleMethodChange}
+            onTopKChange={handleTopKChange}
+            onSelectChip={handlePresetClick}
           />
+        </section>
+
+        <div
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          className="sr-only"
+        >
+          {liveAnnouncement}
         </div>
+
+        {isCompactSearch && (
+          <SearchResultsSection
+            collectionSize={collectionSize}
+            isLoading={isLoading}
+            error={searchError}
+            response={response}
+            booleanFallbackNote={booleanFallbackNote}
+            onRetry={handleRetry}
+            onResetToDiscovery={handleResetToDiscovery}
+            onSelectChip={handlePresetClick}
+            onFallbackToVsm={handleFallbackToVsm}
+          />
+        )}
 
         {isDiscoveryActive && (
           <RecommendationShelf
