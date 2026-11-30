@@ -109,31 +109,22 @@ test.describe("TerasBuku Discovery Home E2E", () => {
     const dialog = page.getByRole("dialog", { name: "Tentang TerasBuku" });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText(
-      "Koleksi buku digital dan arsitektur pencarian Information Retrieval.",
+      "Katalog pencarian buku digital berbasis Sistem Temu Kembali Informasi.",
     );
-    await expect(
-      dialog.getByRole("heading", { name: "1. Tentang Koleksi" }),
-    ).toBeVisible();
-    await expect(dialog).toContainText("4.321 Book");
-    await expect(dialog).toContainText("dari koleksi Goodreads");
-    await expect(dialog).toContainText("12.345 Term unik");
-    await expect(dialog).toContainText("Inverted Index");
+    await expect(dialog).toContainText("Buku dalam koleksi");
+    await expect(dialog).toContainText("4.321");
+    await expect(dialog).toContainText("Kata unik terindeks");
+    await expect(dialog).toContainText("12.345");
 
     await expect(
-      dialog.getByRole("heading", {
-        name: "2. Metode Pencarian & Pemeringkatan",
-      }),
+      dialog.getByRole("heading", { name: "Mode Pencarian" }),
     ).toBeVisible();
     await expect(dialog).toContainText("VSM (TF-IDF)");
-    await expect(dialog).toContainText("BM25 (Okapi)");
-    await expect(dialog).toContainText("Boolean (Logika)");
-    await expect(dialog).toContainText("Binary Match");
-    await expect(dialog).toContainText("Tie-Breaking");
-
-    await expect(
-      dialog.getByRole("heading", { name: "3. Konteks Proyek" }),
-    ).toBeVisible();
-    await expect(dialog).toContainText("Clothbound Classic Folio");
+    await expect(dialog).toContainText("BM25");
+    await expect(dialog).toContainText("Boolean");
+    await expect(dialog).toContainText(
+      "Data katalog bersumber dari Goodreads · Proyek Sistem Temu Kembali Informasi.",
+    );
 
     await dialog.getByRole("button", { name: "Tutup" }).click();
     await expect(dialog).toBeHidden();
