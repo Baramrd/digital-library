@@ -60,12 +60,12 @@ function assertCleanConsole(guard: ConsoleGuard) {
 async function gotoHome(page: Page) {
   await page.goto("/", { waitUntil: "networkidle" });
   await expect(
-    page.getByRole("heading", { level: 1, name: "Temukan bacaan berikutnya." }),
+    page.getByRole("heading", { level: 1, name: "Penelusuran Koleksi Buku" }),
   ).toBeVisible();
 }
 
 test.describe("Ticket 12: Edge States, Responsive Breakpoints & WCAG 2.1 A11y", () => {
-  test("Slice 1: HTTP 500 & network error replace old results without raw URL or stack leak, recover via Coba lagi and Kembali ke Jelajah", async ({
+  test("Slice 1: HTTP 500 & network error replace old results without raw URL or stack leak, recover via Coba lagi and Kembali ke Beranda", async ({
     page,
   }) => {
     expect(NETWORK_ERROR_MESSAGE).not.toMatch(
@@ -149,7 +149,7 @@ test.describe("Ticket 12: Edge States, Responsive Breakpoints & WCAG 2.1 A11y", 
       page.locator("ol > li").first().getByLabel("Peringkat 1"),
     ).toHaveText("#1 · Skor 17.0851");
 
-    // Network abort error -> Kembali ke Jelajah resets to Discovery Home preserving BM25 · Top-5
+    // Network abort error -> Kembali ke Beranda resets to Discovery Home preserving BM25 · Top-5
     guard.allowNetworkError = true;
     await page.route("**/api/search*", (route) =>
       route.abort("connectionrefused"),
@@ -164,10 +164,10 @@ test.describe("Ticket 12: Edge States, Responsive Breakpoints & WCAG 2.1 A11y", 
     await page.unroute("**/api/search*");
     guard.allowNetworkError = false;
 
-    await alertBox.getByRole("button", { name: "Kembali ke Jelajah" }).click();
+    await alertBox.getByRole("button", { name: "Kembali ke Beranda" }).click();
     await expect(alertBox).toHaveCount(0);
     await expect(
-      page.getByRole("heading", { level: 1, name: "Temukan bacaan berikutnya." }),
+      page.getByRole("heading", { level: 1, name: "Penelusuran Koleksi Buku" }),
     ).toBeVisible();
     await expect(
       page.getByRole("button", {
@@ -210,7 +210,7 @@ test.describe("Ticket 12: Edge States, Responsive Breakpoints & WCAG 2.1 A11y", 
     await expect(inlineNotice).toBeVisible();
     await expect(inlineNotice).toHaveAttribute("role", "status");
     await expect(inlineNotice).toContainText(
-      "Ketik query dalam bahasa Inggris",
+      "Masukkan query pencarian dalam bahasa Inggris atau pilih salah satu contoh di bawah.",
     );
 
     // Typing clears notice immediately
@@ -248,10 +248,10 @@ test.describe("Ticket 12: Edge States, Responsive Breakpoints & WCAG 2.1 A11y", 
     await intercepted;
 
     await expect(
-      page.getByRole("heading", { level: 1, name: "Temukan bacaan berikutnya." }),
+      page.getByRole("heading", { level: 1, name: "Penelusuran Koleksi Buku" }),
     ).toBeHidden();
     await expect(
-      page.getByRole("region", { name: "Meja Rekomendasi" }),
+      page.getByRole("region", { name: "Buku Pilihan" }),
     ).toBeHidden();
 
     const loadingBtn = page.getByRole("button", { name: "Mencari…" });
@@ -291,7 +291,7 @@ test.describe("Ticket 12: Edge States, Responsive Breakpoints & WCAG 2.1 A11y", 
     });
     const submitBtn = page.getByRole("button", { name: "Cari", exact: true });
 
-    // 1. Stopwords only in VSM -> no summary row, 3 natural recovery chips, Kembali ke Jelajah
+    // 1. Stopwords only in VSM -> no summary row, 3 natural recovery chips, Kembali ke Beranda
     await input.fill("the and of");
     await submitBtn.click();
 
@@ -306,7 +306,7 @@ test.describe("Ticket 12: Edge States, Responsive Breakpoints & WCAG 2.1 A11y", 
       resultsRegion.locator('[role="group"][aria-label="Contoh query cepat"] button'),
     ).toHaveCount(3);
     await expect(
-      resultsRegion.getByRole("button", { name: "Kembali ke Jelajah" }),
+      resultsRegion.getByRole("button", { name: "Kembali ke Beranda" }),
     ).toBeVisible();
 
     // 2. Digits & punctuation only in BM25 -> same archive card, clicking recovery chip recovers
@@ -469,7 +469,7 @@ test.describe("Ticket 12: Edge States, Responsive Breakpoints & WCAG 2.1 A11y", 
     await page.keyboard.press("Escape");
 
     await page
-      .getByRole("region", { name: "Meja Rekomendasi" })
+      .getByRole("region", { name: "Buku Pilihan" })
       .locator('[data-slot="recommendation-card"]')
       .first()
       .click();
@@ -523,7 +523,7 @@ test.describe("Ticket 12: Edge States, Responsive Breakpoints & WCAG 2.1 A11y", 
     await page.keyboard.press("Escape");
 
     await page
-      .getByRole("region", { name: "Meja Rekomendasi" })
+      .getByRole("region", { name: "Buku Pilihan" })
       .locator('[data-slot="recommendation-card"]')
       .first()
       .click();
@@ -646,9 +646,9 @@ test.describe("Ticket 12: Edge States, Responsive Breakpoints & WCAG 2.1 A11y", 
     await gotoHome(page);
 
     const header = page.getByRole("banner");
-    await expect(header.getByText("Katalog 9.820 Buku")).toBeHidden();
+    await expect(header.getByText(/Katalog\s+[\d.]+\s+Buku/i)).toHaveCount(0);
     await expectMinTouchTarget(header.getByRole("button", { name: "TerasBuku" }));
-    await expectMinTouchTarget(header.getByRole("button", { name: "Jelajah" }));
+    await expectMinTouchTarget(header.getByRole("button", { name: "Beranda" }));
     await expectMinTouchTarget(header.getByRole("button", { name: "Tentang" }));
 
     await header.getByRole("button", { name: "Tentang" }).click();
@@ -776,17 +776,17 @@ test.describe("Ticket 12: Edge States, Responsive Breakpoints & WCAG 2.1 A11y", 
     ).toBe(false);
     await page.keyboard.press("Escape");
 
-    // Return to Discovery Home for Tablet & Desktop Meja Rekomendasi checks
-    await page.getByRole("button", { name: "Jelajah", exact: true }).click();
+    // Return to Discovery Home for Tablet & Desktop Buku Pilihan checks
+    await page.getByRole("button", { name: "Beranda", exact: true }).click();
     await expect(
-      page.getByRole("region", { name: "Meja Rekomendasi" }),
+      page.getByRole("region", { name: "Buku Pilihan" }),
     ).toBeVisible();
 
-    // 2. Tablet 768x1024 (640px-1023px): badge visible, horizontal scroll-snap on Meja Rekomendasi
+    // 2. Tablet 768x1024 (640px-1023px): header remains clean without badge, horizontal scroll-snap on Buku Pilihan
     await page.setViewportSize({ width: 768, height: 1024 });
-    await expect(header.getByText("Katalog 9.820 Buku")).toBeVisible();
+    await expect(header.getByText(/Katalog\s+[\d.]+\s+Buku/i)).toHaveCount(0);
 
-    const shelf = page.getByRole("region", { name: "Meja Rekomendasi" });
+    const shelf = page.getByRole("region", { name: "Buku Pilihan" });
     const shelfCards = shelf.locator('[data-slot="recommendation-card"]');
     await expect(shelfCards).toHaveCount(5);
 
@@ -816,7 +816,7 @@ test.describe("Ticket 12: Edge States, Responsive Breakpoints & WCAG 2.1 A11y", 
       ),
     ).toBe(false);
 
-    // 3. Desktop 1280x900 (>= 1024px): 5-column grid on Meja Rekomendasi
+    // 3. Desktop 1280x900 (>= 1024px): 5-column grid on Buku Pilihan
     await page.setViewportSize({ width: 1280, height: 900 });
     const desktopShelfMetrics = await shelfCards.first().evaluate((card) => {
       const track = card.parentElement!;

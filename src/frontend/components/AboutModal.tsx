@@ -68,7 +68,7 @@ export function AboutModal({
             Tentang TerasBuku
           </DialogTitle>
           <DialogDescription>
-            Katalog buku digital dan arsitektur pencarian Information Retrieval.
+            Koleksi buku digital dan arsitektur pencarian Information Retrieval.
           </DialogDescription>
         </DialogHeader>
 
@@ -80,7 +80,7 @@ export function AboutModal({
               <span className="tabular-nums">
                 {collectionSize.toLocaleString("id-ID")}
               </span>{" "}
-              <strong>Book</strong> berbahasa Inggris dari katalog Goodreads (
+              <strong>Book</strong> berbahasa Inggris dari koleksi Goodreads (
               <span className="tabular-nums">
                 {vocabSize.toLocaleString("id-ID")}
               </span>{" "}

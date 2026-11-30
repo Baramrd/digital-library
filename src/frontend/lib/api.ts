@@ -1,5 +1,5 @@
 export type SearchMethod = "vsm" | "bm25" | "boolean";
-export type TopK = 5 | 10;
+export type TopK = number;
 
 export interface CatalogBook {
   book_id: number;
@@ -138,7 +138,7 @@ export async function fetchCatalog(
 ): Promise<CatalogResponse> {
   return requestApiJson<CatalogResponse>("/api/catalog", {
     signal,
-    networkErrorMessage: "Tidak dapat memuat katalog rekomendasi dari server.",
-    serverErrorMessage: "Katalog rekomendasi belum dapat dimuat.",
+    networkErrorMessage: "Tidak dapat memuat daftar buku pilihan dari server.",
+    serverErrorMessage: "Daftar buku pilihan belum dapat dimuat.",
   });
 }
