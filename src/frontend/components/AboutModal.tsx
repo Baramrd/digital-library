@@ -16,7 +16,7 @@ import { Separator } from "@/components/ui/separator";
 import { CEDAR_FOCUS_RING } from "@/lib/searchConfig";
 import { cn } from "@/lib/utils";
 
-/** Three-block About modal documenting the Collection, IR methods, and project context. */
+/** Editorial About modal introducing TerasBuku, its collection stats, and search modes. */
 export function AboutModal({
   collectionSize,
   vocabSize,
@@ -68,70 +68,76 @@ export function AboutModal({
             Tentang TerasBuku
           </DialogTitle>
           <DialogDescription>
-            Koleksi buku digital dan arsitektur pencarian Information Retrieval.
+            Katalog pencarian buku digital berbasis Sistem Temu Kembali
+            Informasi.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-4 py-1 text-sm leading-relaxed">
-          <section className="flex flex-col gap-1">
-            <h3 className="font-semibold text-foreground">1. Tentang Koleksi</h3>
-            <p className="text-muted-foreground">
-              Mencakup{" "}
-              <span className="tabular-nums">
+        <div className="flex flex-col gap-5 py-1 text-sm leading-relaxed">
+          <p className="text-muted-foreground">
+            TerasBuku membantu Anda menelusuri koleksi buku berbahasa Inggris
+            berdasarkan judul, penulis, genre, dan deskripsi secara cepat dan
+            relevan.
+          </p>
+
+          <dl className="grid grid-cols-2 gap-3">
+            <div className="rounded-lg border border-border bg-muted/40 px-3.5 py-2.5">
+              <dt className="text-xs text-muted-foreground">
+                Buku dalam koleksi
+              </dt>
+              <dd className="mt-0.5 font-serif text-xl font-semibold text-foreground tabular-nums">
                 {collectionSize.toLocaleString("id-ID")}
-              </span>{" "}
-              <strong>Book</strong> berbahasa Inggris dari koleksi Goodreads (
-              <span className="tabular-nums">
+              </dd>
+            </div>
+            <div className="rounded-lg border border-border bg-muted/40 px-3.5 py-2.5">
+              <dt className="text-xs text-muted-foreground">
+                Kata unik terindeks
+              </dt>
+              <dd className="mt-0.5 font-serif text-xl font-semibold text-foreground tabular-nums">
                 {vocabSize.toLocaleString("id-ID")}
-              </span>{" "}
-              <strong>Term</strong> unik) yang dibersihkan dan diindeks ke dalam{" "}
-              <strong>Inverted Index</strong> (judul, penulis, genre, dan
-              deskripsi).
-            </p>
-          </section>
+              </dd>
+            </div>
+          </dl>
 
           <Separator />
 
-          <section className="flex flex-col gap-1.5">
-            <h3 className="font-semibold text-foreground">
-              2. Metode Pencarian &amp; Pemeringkatan
+          <section className="flex flex-col gap-2.5">
+            <h3 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              Mode Pencarian
             </h3>
-            <ul className="flex flex-col gap-1.5 text-muted-foreground">
+            <ul className="flex flex-col gap-2 text-muted-foreground">
               <li>
                 <strong className="text-foreground">VSM (TF-IDF):</strong>{" "}
-                Cosine Similarity untuk mengukur kedekatan vektor query dengan
-                konten <strong>Book</strong>.
+                Memeringkat buku berdasarkan kemiripan teks pencarian terhadap
+                isi koleksi menggunakan <em>Cosine Similarity</em>.
               </li>
               <li>
-                <strong className="text-foreground">BM25 (Okapi):</strong>{" "}
-                Pemeringkatan probabilistik dengan normalisasi panjang dokumen.
+                <strong className="text-foreground">BM25:</strong> Pemeringkatan
+                probabilistik yang menyeimbangkan frekuensi kata dan panjang
+                teks buku.
               </li>
               <li>
-                <strong className="text-foreground">Boolean (Logika):</strong>{" "}
-                Operator <code className="font-mono">AND</code>,{" "}
-                <code className="font-mono">OR</code>,{" "}
-                <code className="font-mono">NOT</code>, dan tanda kurung;
-                menghasilkan <strong>Binary Match</strong> tanpa skor dan tanpa
-                peringkat.
-              </li>
-              <li>
-                <strong className="text-foreground">Tie-Breaking:</strong>{" "}
-                Rating rata-rata tertinggi → jumlah ulasan terbanyak → ID{" "}
-                <strong>Book</strong> terkecil.
+                <strong className="text-foreground">Boolean:</strong> Pencarian
+                logika menggunakan operator{" "}
+                <code className="font-mono text-xs text-foreground">AND</code>,{" "}
+                <code className="font-mono text-xs text-foreground">OR</code>,{" "}
+                <code className="font-mono text-xs text-foreground">NOT</code>,
+                dan tanda kurung; menampilkan seluruh buku yang memenuhi kondisi
+                tanpa skor peringkat.
               </li>
             </ul>
+            <p className="text-xs text-muted-foreground">
+              Bila beberapa buku memperoleh skor yang sama, urutan ditentukan
+              berdasarkan rating tertinggi dan jumlah ulasan terbanyak.
+            </p>
           </section>
 
           <Separator />
 
-          <section className="flex flex-col gap-1">
-            <h3 className="font-semibold text-foreground">3. Konteks Proyek</h3>
-            <p className="text-muted-foreground">
-              Proyek Sistem Temu Kembali Informasi (Information Retrieval) dengan{" "}
-              <strong>Sampul Buku Tipografis Deterministik</strong> lokal
-              bergaya <em>Clothbound Classic Folio</em>.
-            </p>
-          </section>
+          <p className="text-xs text-muted-foreground">
+            Data katalog bersumber dari Goodreads · Proyek Sistem Temu Kembali
+            Informasi.
+          </p>
         </div>
       </DialogContent>
     </Dialog>
