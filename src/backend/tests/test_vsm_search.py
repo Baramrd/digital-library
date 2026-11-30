@@ -190,7 +190,7 @@ def test_invalid_method_or_k_returns_400_with_indonesian_error() -> None:
 
     with TestClient(create_app(collection=collection)) as client:
         bad_method = client.get("/api/search", params={"q": "wizard", "method": "unknown", "k": 5})
-        bad_k = client.get("/api/search", params={"q": "wizard", "method": "vsm", "k": 7})
+        bad_k = client.get("/api/search", params={"q": "wizard", "method": "vsm", "k": 51})
         non_int_k_responses = [
             client.get("/api/search", params={"q": "wizard", "method": "vsm", "k": raw_k})
             for raw_k in ("abc", "", "5.5")
@@ -204,7 +204,7 @@ def test_invalid_method_or_k_returns_400_with_indonesian_error() -> None:
         assert resp.status_code == 400
         detail = resp.json()["detail"]
         assert "Top-k" in detail
-        assert "5" in detail and "10" in detail
+        assert "1" in detail and "50" in detail
 
 
 def test_build_from_mini_csv_and_reload_artifact_matches_vsm_parity(tmp_path) -> None:

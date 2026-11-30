@@ -30,6 +30,9 @@ export const METHOD_OPTIONS: readonly MethodOption[] = [
   { value: "boolean", label: "Boolean (Logika)", description: "Binary Match" },
 ];
 
+export const MIN_TOP_K = 1;
+export const MAX_TOP_K = 50;
+
 export const TOP_K_OPTIONS: readonly { value: TopK; label: string }[] = [
   { value: 5, label: "Top-5" },
   { value: 10, label: "Top-10" },

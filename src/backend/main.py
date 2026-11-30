@@ -293,12 +293,12 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(
                 status_code=400,
-                detail="Pilihan jumlah hasil Top-k harus berupa angka 5 atau 10.",
+                detail="Pilihan jumlah hasil Top-k harus berupa bilangan bulat antara 1 hingga 50.",
             ) from exc
-        if k_value not in (5, 10):
+        if not 1 <= k_value <= 50:
             raise HTTPException(
                 status_code=400,
-                detail="Pilihan jumlah hasil Top-k hanya mendukung 5 atau 10.",
+                detail="Pilihan jumlah hasil Top-k harus berada di antara 1 hingga 50.",
             )
 
         active_collection = _ensure_collection(request.app)

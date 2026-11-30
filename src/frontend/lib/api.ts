@@ -1,5 +1,5 @@
 export type SearchMethod = "vsm" | "bm25" | "boolean";
-export type TopK = 5 | 10;
+export type TopK = number;
 
 export interface CatalogBook {
   book_id: number;

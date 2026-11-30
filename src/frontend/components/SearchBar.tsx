@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useRef, useState } from "react";
 import type { FormEvent, RefObject } from "react";
 import { AlertCircle, Search, SlidersHorizontal, X } from "lucide-react";
 
@@ -23,6 +23,8 @@ import {
   METHOD_FULL_LABELS,
   METHOD_OPTIONS,
   METHOD_SHORT_LABELS,
+  MAX_TOP_K,
+  MIN_TOP_K,
   NATURAL_QUERY_CHIPS,
   RANKED_PLACEHOLDER,
   TOP_K_OPTIONS,
@@ -78,7 +80,30 @@ function SearchSettingsPopover({
   onMethodChange: (nextMethod: SearchMethod) => void;
   onTopKChange: (nextK: TopK) => void;
 }) {
+  const isPresetTopK = topK === 5 || topK === 10;
+  const [customMode, setCustomMode] = useState(!isPresetTopK);
+  const [customInput, setCustomInput] = useState(String(topK));
+  const [customError, setCustomError] = useState<string | null>(null);
+  const customInputRef = useRef<HTMLInputElement | null>(null);
   const isCustomized = method !== "vsm" || topK !== 10;
+
+  function applyCustomTopK() {
+    const trimmed = customInput.trim();
+    const parsed = Number(trimmed);
+    if (
+      trimmed === "" ||
+      !Number.isInteger(parsed) ||
+      parsed < MIN_TOP_K ||
+      parsed > MAX_TOP_K
+    ) {
+      setCustomError(`Masukkan angka ${MIN_TOP_K}–${MAX_TOP_K}.`);
+      return;
+    }
+    setCustomError(null);
+    if (parsed !== topK) {
+      onTopKChange(parsed);
+    }
+  }
 
   return (
     <Popover>
@@ -157,38 +182,102 @@ function SearchSettingsPopover({
 
           <Separator />
 
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs font-medium text-foreground">
-              Batas tampilan
-            </span>
-            <ToggleGroup
-              value={[String(topK)]}
-              onValueChange={(vals) => {
-                const next = vals[0];
-                if (next === "5" || next === "10") {
-                  const parsed = Number(next) as TopK;
-                  if (parsed !== topK) {
-                    onTopKChange(parsed);
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-foreground">
+                Batas tampilan
+              </span>
+              <ToggleGroup
+                value={[customMode || !isPresetTopK ? "custom" : String(topK)]}
+                onValueChange={(vals) => {
+                  const next = vals[0];
+                  if (next === "5" || next === "10") {
+                    setCustomMode(false);
+                    setCustomError(null);
+                    const parsed = Number(next) as TopK;
+                    if (parsed !== topK) {
+                      onTopKChange(parsed);
+                    }
+                  } else if (next === "custom") {
+                    setCustomMode(true);
+                    setCustomInput(String(topK));
+                    setCustomError(null);
+                    setTimeout(() => customInputRef.current?.focus(), 0);
                   }
-                }
-              }}
-              aria-label="Batas tampilan Top-k"
-            >
-              {TOP_K_OPTIONS.map((option) => (
+                }}
+                aria-label="Batas tampilan Top-k"
+              >
+                {TOP_K_OPTIONS.map((option) => (
+                  <ToggleGroupItem
+                    key={option.value}
+                    value={String(option.value)}
+                    variant="outline"
+                    size="sm"
+                    className={cn(
+                      "min-h-11 min-w-11 border-input px-2.5 sm:min-h-8 sm:min-w-0 aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground",
+                      CEDAR_FOCUS_RING,
+                    )}
+                  >
+                    {option.label}
+                  </ToggleGroupItem>
+                ))}
                 <ToggleGroupItem
-                  key={option.value}
-                  value={String(option.value)}
+                  value="custom"
                   variant="outline"
                   size="sm"
                   className={cn(
-                    "min-h-11 min-w-11 border-input px-3 sm:min-h-8 sm:min-w-0 aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground",
+                    "min-h-11 min-w-11 border-input px-2.5 sm:min-h-8 sm:min-w-0 aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground",
                     CEDAR_FOCUS_RING,
                   )}
                 >
-                  {option.label}
+                  Kustom
                 </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+              </ToggleGroup>
+            </div>
+
+            {(customMode || !isPresetTopK) && (
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center gap-2">
+                  <input
+                    ref={customInputRef}
+                    type="number"
+                    min={MIN_TOP_K}
+                    max={MAX_TOP_K}
+                    value={customInput}
+                    onChange={(event) => {
+                      setCustomInput(event.target.value);
+                      if (customError) setCustomError(null);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        applyCustomTopK();
+                      }
+                    }}
+                    onBlur={applyCustomTopK}
+                    aria-label="Jumlah hasil Top-k kustom"
+                    className={cn(
+                      "h-9 w-24 rounded-md border border-input bg-background px-2.5 text-sm tabular-nums text-foreground outline-none",
+                      CEDAR_FOCUS_RING,
+                    )}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={applyCustomTopK}
+                    className={cn("h-9 px-3 text-xs", CEDAR_FOCUS_RING)}
+                  >
+                    Terapkan
+                  </Button>
+                </div>
+                {customError && (
+                  <p role="alert" className="text-xs text-destructive">
+                    {customError}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           {method === "boolean" && (
