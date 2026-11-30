@@ -62,7 +62,7 @@ function RecommendationCardContent({ book }: { book: CatalogBook }) {
   );
 }
 
-/** Curated 5-book Meja Rekomendasi shelf with loading skeletons and non-blocking recovery. */
+/** Curated 5-book Buku Pilihan shelf with loading skeletons and non-blocking recovery. */
 export function RecommendationShelf({
   status,
   books,
@@ -76,7 +76,7 @@ export function RecommendationShelf({
 }) {
   return (
     <section
-      aria-labelledby="meja-rekomendasi-heading"
+      aria-labelledby="buku-pilihan-heading"
       className="mt-10 flex flex-col gap-5 sm:mt-12"
     >
       <div className="flex flex-wrap items-end justify-between gap-2">
@@ -87,19 +87,16 @@ export function RecommendationShelf({
           />
           <div>
             <h2
-              id="meja-rekomendasi-heading"
+              id="buku-pilihan-heading"
               className="font-serif text-2xl font-semibold text-foreground"
             >
-              Meja Rekomendasi
+              Buku Pilihan
             </h2>
             <p className="text-xs text-muted-foreground">
-              Lima buku terkurasi lintas genre dari katalog Goodreads
+              Kurasi lima buku lintas genre dari koleksi Goodreads.
             </p>
           </div>
         </div>
-        <span className="text-xs text-muted-foreground">
-          Pilih buku untuk membaca sinopsis lengkap
-        </span>
       </div>
 
       {status === "loading" && <RecommendationSkeletonShelf />}
@@ -108,7 +105,7 @@ export function RecommendationShelf({
         <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-border bg-card p-5 sm:flex-row sm:items-center">
           <div className="flex flex-col gap-1">
             <p className="text-sm font-semibold text-foreground">
-              Rekomendasi pilihan belum dapat dimuat
+              Daftar buku pilihan belum dapat dimuat
             </p>
             <p className="text-xs text-muted-foreground">
               Kolom pencarian di atas tetap siap digunakan seperti biasa.
@@ -125,7 +122,7 @@ export function RecommendationShelf({
             )}
           >
             <RefreshCw data-icon="inline-start" aria-hidden="true" />
-            <span>Muat ulang rekomendasi</span>
+            <span>Muat ulang</span>
           </Button>
         </div>
       )}

@@ -372,20 +372,20 @@ export function SearchClient() {
         className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 focus:outline-none sm:px-8 sm:py-10"
       >
         <section
-          aria-label="Pencarian katalog buku"
+          aria-label="Pencarian koleksi buku"
           className={cn("flex flex-col", isCompactSearch ? "gap-3" : "gap-6")}
         >
           {isDiscoveryActive && (
             <div className="flex max-w-2xl flex-col gap-2">
               <h1 className="font-serif text-4xl font-semibold leading-[1.1] tracking-tight text-balance text-foreground sm:text-5xl">
-                Temukan bacaan berikutnya.
+                Penelusuran Koleksi Buku
               </h1>
               <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
-                Jelajahi{" "}
+                Cari judul, penulis, atau topik di antara{" "}
                 <span className="tabular-nums">
                   {collectionSize.toLocaleString("id-ID")}
                 </span>{" "}
-                buku pilihan dari katalog Goodreads.
+                buku berbahasa Inggris dari Goodreads.
               </p>
             </div>
           )}

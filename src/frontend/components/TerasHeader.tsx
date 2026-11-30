@@ -1,12 +1,11 @@
 "use client";
 
 import { AboutModal } from "@/components/AboutModal";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CEDAR_FOCUS_RING } from "@/lib/searchConfig";
 import { cn } from "@/lib/utils";
 
-/** Sticky bookstore top bar with TerasBuku brand, Collection badge, and navigation. */
+/** Sticky bookstore top bar with TerasBuku brand and navigation. */
 export function TerasHeader({
   collectionSize,
   vocabSize,
@@ -37,12 +36,6 @@ export function TerasHeader({
               TerasBuku
             </span>
           </button>
-          <Badge
-            variant="secondary"
-            className="hidden tabular-nums sm:inline-flex"
-          >
-            Katalog {collectionSize.toLocaleString("id-ID")} Buku
-          </Badge>
         </div>
 
         <nav aria-label="Navigasi utama" className="flex items-center gap-1">
@@ -56,7 +49,7 @@ export function TerasHeader({
               CEDAR_FOCUS_RING,
             )}
           >
-            Jelajah
+            Beranda
           </Button>
           <AboutModal collectionSize={collectionSize} vocabSize={vocabSize} />
         </nav>

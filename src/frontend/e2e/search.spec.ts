@@ -59,7 +59,7 @@ function assertCleanConsole(guard: ConsoleGuard) {
 async function gotoHome(page: Page) {
   await page.goto("/", { waitUntil: "networkidle" });
   await expect(
-    page.getByRole("heading", { level: 1, name: "Temukan bacaan berikutnya." }),
+    page.getByRole("heading", { level: 1, name: "Penelusuran Koleksi Buku" }),
   ).toBeVisible();
 }
 
@@ -89,8 +89,8 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
       page.getByRole("button", { name: "Cari", exact: true }),
     ).toBeVisible();
 
-    // 5 Natural presets under "Coba cari:"
-    await expect(page.getByText("Coba cari:")).toBeVisible();
+    // 5 Natural presets under "Contoh query:"
+    await expect(page.getByText("Contoh query:")).toBeVisible();
     for (const preset of NATURAL_PRESETS) {
       await expect(
         page.getByRole("button", { name: preset, exact: true }),
@@ -150,7 +150,7 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
       .click();
     await expect(popover).toBeVisible();
     await page
-      .getByRole("heading", { level: 1, name: "Temukan bacaan berikutnya." })
+      .getByRole("heading", { level: 1, name: "Penelusuran Koleksi Buku" })
       .click();
     await expect(popover).toBeHidden();
 
@@ -209,11 +209,11 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
 
     // Immediately enters Compact Search State while loading
     await expect(
-      page.getByRole("heading", { level: 1, name: "Temukan bacaan berikutnya." }),
+      page.getByRole("heading", { level: 1, name: "Penelusuran Koleksi Buku" }),
     ).toBeHidden();
-    await expect(page.getByText("Coba cari:")).toBeHidden();
+    await expect(page.getByText("Contoh query:")).toBeHidden();
     await expect(
-      page.getByRole("region", { name: "Meja Rekomendasi" }),
+      page.getByRole("region", { name: "Buku Pilihan" }),
     ).toBeHidden();
 
     const loadingButton = page.getByRole("button", { name: "Mencari…" });
@@ -229,12 +229,12 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
     await expect(vsmCards).toHaveCount(10);
     await expect(page.locator('[data-slot="result-skeleton"]')).toHaveCount(0);
 
-    // Exact Spec §2 ranked summary + Kembali ke Jelajah
+    // Exact Spec §2 ranked summary + Kembali ke Beranda
     await expect(
       page.getByText(/Menampilkan\s+10\s+teratas dari\s+3\.304\s+buku relevan\s*·\s*VSM \(TF-IDF\)/),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Kembali ke Jelajah" }),
+      page.getByRole("button", { name: "Kembali ke Beranda" }),
     ).toBeVisible();
 
     // First ResultCard (#7809) assertions
@@ -321,12 +321,12 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
     const bm25Cards = page.locator("ol > li");
     await expect(bm25Cards).toHaveCount(5);
 
-    // Reset via ← Kembali ke Jelajah
-    await page.getByRole("button", { name: "Kembali ke Jelajah" }).click();
+    // Reset via ← Kembali ke Beranda
+    await page.getByRole("button", { name: "Kembali ke Beranda" }).click();
     await expect(
-      page.getByRole("heading", { level: 1, name: "Temukan bacaan berikutnya." }),
+      page.getByRole("heading", { level: 1, name: "Penelusuran Koleksi Buku" }),
     ).toBeVisible();
-    await expect(page.getByRole("region", { name: "Meja Rekomendasi" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Buku Pilihan" })).toBeVisible();
     await expect(bm25Cards).toHaveCount(0);
     await expect(input).toHaveValue("");
     await expect(
@@ -336,10 +336,10 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
     ).toContainText("BM25 · Top-5");
     expect(new URL(page.url()).searchParams.get("q")).toBeNull();
 
-    // Reset via Jelajah & TerasBuku also preserve BM25 · Top-5
+    // Reset via Beranda & TerasBuku also preserve BM25 · Top-5
     await page.getByRole("button", { name: NATURAL_PRESETS[0], exact: true }).click();
     await expect(bm25Cards).toHaveCount(5);
-    await page.getByRole("banner").getByRole("button", { name: "Jelajah" }).click();
+    await page.getByRole("banner").getByRole("button", { name: "Beranda" }).click();
     await expect(bm25Cards).toHaveCount(0);
     await expect(
       page.getByRole("button", {
@@ -426,7 +426,7 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
     await expect(popover).toBeHidden();
 
     // Reset back to Discovery Home -> preserves Boolean · Top-5
-    await page.getByRole("button", { name: "Kembali ke Jelajah" }).click();
+    await page.getByRole("button", { name: "Kembali ke Beranda" }).click();
     await expect(page.getByText("Contoh ekspresi Boolean:")).toBeVisible();
     await expect(page.getByText(/AND · OR · NOT · \(\.\.\.\)/)).toBeVisible();
 
@@ -484,7 +484,10 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
     await input.fill("   ");
     await submitBtn.click();
     await expect(
-      page.getByRole("status").filter({ hasText: /Ketik query dalam bahasa Inggris/ }),
+      page.getByRole("status").filter({
+        hasText:
+          /Masukkan query pencarian dalam bahasa Inggris atau pilih salah satu contoh di bawah\./,
+      }),
     ).toBeVisible();
     await expect(input).toBeFocused();
     expect(searchHitCount).toBe(0);
@@ -972,7 +975,7 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
     assertCleanConsole(guard);
   });
 
-  test("Boolean HTTP 400 hides prior results without snapping back to Discovery Home while editing, and Kembali ke Jelajah exits cleanly", async ({
+  test("Boolean HTTP 400 hides prior results without snapping back to Discovery Home while editing, and Kembali ke Beranda exits cleanly", async ({
     page,
   }) => {
     const guard = attachErrorGuards(page);
@@ -993,9 +996,9 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
 
     const heroHeading = page.getByRole("heading", {
       level: 1,
-      name: "Temukan bacaan berikutnya.",
+      name: "Penelusuran Koleksi Buku",
     });
-    const shelf = page.getByRole("region", { name: "Meja Rekomendasi" });
+    const shelf = page.getByRole("region", { name: "Buku Pilihan" });
     await expect(heroHeading).toBeHidden();
     await expect(shelf).toBeHidden();
 
@@ -1013,13 +1016,13 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
     await expect(alertBox).toBeVisible();
     guard.allowValidation400 = false;
 
-    // Prior results are hidden AND Hero / Meja Rekomendasi remain hidden
+    // Prior results are hidden AND Hero / Buku Pilihan remain hidden
     await expect(page.locator("ul > li")).toHaveCount(0);
     await expect(page.locator("ol > li")).toHaveCount(0);
     await expect(heroHeading).toBeHidden();
     await expect(shelf).toBeHidden();
     await expect(
-      page.getByRole("button", { name: "Kembali ke Jelajah" }),
+      page.getByRole("button", { name: "Kembali ke Beranda" }),
     ).toBeVisible();
 
     // Typing to fix the malformed query clears the alert WITHOUT snapping back to Discovery Home
@@ -1028,8 +1031,8 @@ test.describe("TerasBuku Search Popover & Results E2E", () => {
     await expect(heroHeading).toBeHidden();
     await expect(shelf).toBeHidden();
 
-    // Kembali ke Jelajah lets the user exit cleanly back to Discovery Home
-    await page.getByRole("button", { name: "Kembali ke Jelajah" }).click();
+    // Kembali ke Beranda lets the user exit cleanly back to Discovery Home
+    await page.getByRole("button", { name: "Kembali ke Beranda" }).click();
     await expect(heroHeading).toBeVisible();
     await expect(shelf).toBeVisible();
     await expect(input).toHaveValue("");

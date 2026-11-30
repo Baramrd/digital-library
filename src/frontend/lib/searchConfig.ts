@@ -30,6 +30,9 @@ export const METHOD_OPTIONS: readonly MethodOption[] = [
   { value: "boolean", label: "Boolean (Logika)", description: "Binary Match" },
 ];
 
+export const MIN_TOP_K = 1;
+export const MAX_TOP_K = 50;
+
 export const TOP_K_OPTIONS: readonly { value: TopK; label: string }[] = [
   { value: 5, label: "Top-5" },
   { value: 10, label: "Top-10" },
@@ -85,4 +88,9 @@ export const BOOLEAN_PLACEHOLDER =
   "Tulis ekspresi Boolean, mis. (wizard OR magic) AND fantasy…";
 
 export const EMPTY_QUERY_MESSAGE =
-  "Ketik query dalam bahasa Inggris untuk mulai mencari, atau pilih topik rekomendasi di bawah.";
+  "Masukkan query pencarian dalam bahasa Inggris atau pilih salah satu contoh di bawah.";
+
+/** Heading label above the preset query chip strip for the active search mode. */
+export function getExampleChipsHeading(isBoolean: boolean): string {
+  return isBoolean ? "Contoh ekspresi Boolean:" : "Contoh query:";
+}

@@ -299,7 +299,7 @@ export function BookDetailDrawer({
                         </div>
                       ) : (
                         <p className="pt-1 text-xs italic text-muted-foreground">
-                          Belum memiliki label genre di katalog
+                          Belum memiliki label genre di koleksi
                         </p>
                       )}
                     </div>
