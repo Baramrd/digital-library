@@ -25,6 +25,7 @@ Proyek Ujian Akhir Semester (UAS) mata kuliah **Temu Kembali Informasi** — Pro
 ## Instalasi & Cara Menjalankan
 
 ### Aplikasi Web (FastAPI + Next.js)
+Demo: https://digital-library-frontend-beta.vercel.app/
 
 ```bash
 # 1. Setup backend Python
